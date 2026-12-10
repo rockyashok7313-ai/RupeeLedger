@@ -309,6 +309,221 @@ export interface BankAccountEntry {
   isDefault?: boolean;
 }
 
+export interface DispatchAddress {
+  id: string;
+  gstin: string;
+  companyName: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  addressLine1: string;
+  landmark: string;
+  city: string;
+  country: string;
+  state: string;
+  pincode: string;
+}
+
+export interface GoGstBatchFieldConfig {
+  field: 'batchNo' | 'modelNo' | 'size' | 'mfgDate' | 'expiryDate';
+  label: string;
+  type: 'Text' | 'Date';
+  status: boolean;
+  required: boolean;
+  print: boolean;
+  dateFormat?: string;
+}
+
+export interface GoGstDocSeriesConfig {
+  docType: string;
+  prefix: string;
+  postfix: string;
+  title?: string;
+  defaultPaymentType?: string;
+  defaultDueDays?: number;
+  completionDays?: number;
+  disableTax?: boolean;
+  disablePrice?: boolean;
+  defaultProductNote?: string;
+  headerType?: 'Default' | 'Designed' | 'Letterpad';
+  templateName?: string;
+  printSize?: 'A3' | 'A4' | 'A5';
+  printOrientation?: 'Portrait' | 'Landscape';
+  termsTitle?: string;
+  termsDetail?: string;
+}
+
+export interface GoGstFullConfig {
+  // Group 1: Settings
+  creditsBalance: number;
+  trackLoginLocation: boolean;
+  ewayGspUserId: string;
+  ewayGspPassword: string;
+  eInvoiceEnabled: boolean;
+  whatsappMode: 'web' | 'direct' | 'gogst' | 'meta_api';
+  businessFullName: string;
+  businessEmail: string;
+  companyType: string;
+  panNumber: string;
+  landmark: string;
+  pincode: string;
+  city: string;
+  stateName: string;
+  iecNo: string;
+  website: string;
+  additionalLicences: { name: string; value: string }[];
+  dispatchAddresses: DispatchAddress[];
+  digitalSignEnabled: boolean;
+  digitalSignFileName: string;
+  smtpEnabled: boolean;
+  smtpHost: string;
+  smtpPort: string;
+  smtpUser: string;
+  bccEmail: string;
+  bccEnabled: boolean;
+  ccEmail: string;
+  ccEnabled: boolean;
+  phonePeEnabled: boolean;
+  phonePeMerchantId: string;
+
+  // Group 2: Application Settings
+  invoiceBackgroundBase64?: string;
+  invoiceFooterBase64?: string;
+  enableRounding: boolean;
+  roundingMode: 'Default' | 'Round Down' | 'Round Up';
+  recordsPerPage: number;
+  showLastSellingPrice: boolean;
+  autoApplyLastSellingPrice: boolean;
+  updateQtyKeepPriceOnTotal: boolean;
+  highPrecisionUnitPrice: boolean;
+  dateFormat: 'd-M-y' | 'd-m-y';
+  fileNameFormat: string;
+  enableProductNote: boolean;
+  defaultProductNote: string;
+  showExportShippingAll: boolean;
+  suggestExpenseTitles: boolean;
+  validateHsn: boolean;
+  alertReverseCharge: boolean;
+  alertPastFutureDate: boolean;
+  enableAuditTrail: boolean;
+  allowOtherCurrency: boolean;
+  enablePaymentTermsAll: boolean;
+  searchProductAnyWord: boolean;
+  enableStickyNotes: boolean;
+  showDiscountField: boolean;
+  defaultDiscountType: 'Percentage' | 'Rupee';
+  calcDiscountPerItem: boolean;
+  showDiscountColAlways: boolean;
+  showGeneralDiscount: boolean;
+  generalDiscountLabel: string;
+  showAmountAdjustment: boolean;
+  amountAdjustmentLabel: string;
+  applyAdjustmentOn: 'Amount After Tax' | 'Amount Taxable';
+  showTotalDiscount: boolean;
+  totalDiscountLabel: string;
+  qtyDecimals: number;
+  priceDecimals: number;
+  taxableDecimals: number;
+  gstRateDecimals: number;
+  gstDecimals: number;
+  currencyDecimals: number;
+  billOfSupplyTitle: string;
+  billOfSupplyDeclaration: string;
+  autoMapDocConversion: boolean;
+
+  // Product & Stock Options
+  allowOversell: boolean;
+  allowOversellDocs: Record<string, boolean>;
+  hideOutOfStockProducts: boolean;
+  hideOutOfStockBatches: boolean;
+  restrictNewProductInDoc: boolean;
+  serialFieldName: string;
+  serialStrictMode: boolean;
+  serialEnabledDocs: Record<string, boolean>;
+  batchFields: GoGstBatchFieldConfig[];
+  batchEnabledDocs: Record<string, boolean>;
+  minBarcodeLength: number;
+  focusAfterBarcodeScan: 'Next Row' | 'Price' | 'Quantity';
+  alwaysNewRowOnScan: boolean;
+  autoGenerateBarcode: boolean;
+
+  // Print Options
+  hideDispatchFrom: boolean;
+  hideContactInHeader: boolean;
+  showPanOnInvoice: boolean;
+  showExporterDetails: boolean;
+  showStaffInHeader: boolean;
+  showBlankCustomFields: boolean;
+  headerInPdfEmail: 'Same as Print' | 'Default' | 'Custom Designed';
+  letterpadHeaderSize: number;
+  showContactPerson: boolean;
+  showPaymentReceived: boolean;
+  showTotalOutstanding: boolean;
+  showStateInCustomer: boolean;
+  printShipToAll: boolean;
+  showReverseCharge: boolean;
+  hideDueDate: boolean;
+  hideTransport: boolean;
+  hideCurrencyRate: boolean;
+  productImageLocation: string;
+  hideRateColumn: boolean;
+  hideQtyColumn: boolean;
+  hideHsnColumn: boolean;
+  showUomColumn: boolean;
+  hideSrNoAdditional: boolean;
+  hideTotalQty: boolean;
+  showAdditionalInfoAll: boolean;
+  showRoundOffOnInvoice: boolean;
+  showPageNumber: boolean;
+  printSignPdfEmailOnly: boolean;
+  showHsnSummaryAll: boolean;
+  hsnSummaryOption: 'GST' | 'GST + UOM' | 'GST + HSN';
+  showSubtotalDiscount: boolean;
+  showPaidBalanceOnInvoice: boolean;
+  letterpadFooterSize: number;
+  showCustomerSignatureBox: boolean;
+  customerSignatureLabel: string;
+  footerText: string;
+  showFooterImageMode: 'Always' | 'PDF & Email';
+  continuousMultiPagePrint: boolean;
+  printHeaderEveryPage: boolean;
+  showCustomerAllPages: boolean;
+  printBlackAndWhite: boolean;
+  invoiceBorderColor: string;
+  invoiceBgColor: string;
+  fontFamily: string;
+  packingListBoxWise: boolean;
+
+  // Bank Print & Payment Types
+  upiQrWithAmount: boolean;
+  paymentTypes: string[];
+
+  // Per-doc Templates / Series / Terms
+  docConfigs: Record<string, GoGstDocSeriesConfig>;
+
+  // Shipping & Envelope, Translation, Templates, Reminders, Custom Header
+  envelopeSize: 'DL (110x220mm)' | 'C5 (162x229mm)' | 'A4 Fold';
+  shippingLabelSize: '4x6 Thermal' | 'A4 (4 per page)' | 'A5';
+  shippingShowLogo: boolean;
+  shippingShowPhone: boolean;
+  shippingShowGstin: boolean;
+  shippingDefaultCourier: string;
+  documentLanguage: string;
+  emailSubjectTemplate: string;
+  emailBodyTemplate: string;
+  whatsappMsgTemplate: string;
+  autoReminderEnabled: boolean;
+  reminderBeforeDays: number;
+  reminderOnDueDate: boolean;
+  reminderAfterDays: number;
+  reminderChannels: { whatsapp: boolean; email: boolean; sms: boolean };
+  useCustomHeader: boolean;
+  customHeaderLayout: 'Logo Left' | 'Logo Center' | 'Logo Right' | 'Banner';
+  customHeaderTagline: string;
+  customHeaderColor: string;
+  customHeaderImageBase64?: string;
+}
+
 export interface SuiteSettings {
   upiId: string;
   upiName: string;
@@ -323,6 +538,7 @@ export interface SuiteSettings {
   showSignatureOnInvoice: boolean;
   defaultLutNumber?: string;
   reminderTemplate: string;
+  goGstConfig?: GoGstFullConfig;
 }
 
 export interface GstSuiteState {

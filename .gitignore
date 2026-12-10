@@ -69,3 +69,4 @@ backups-out/
 *.key
 rupeeledger-backup-key*
 rupeeledger-*.json.gz.age
+.env*

@@ -110,6 +110,7 @@ const ReportsComplianceWorkspace = lazy(() => import("@/components/gst/ReportsCo
 const FreeGstTools = lazy(() => import("@/components/gst/FreeGstTools").then(m => ({ default: m.FreeGstTools })));
 const BusinessLettersAndDrive = lazy(() => import("@/components/gst/BusinessLettersAndDrive").then(m => ({ default: m.BusinessLettersAndDrive })));
 const TeamAndAuditWorkspace = lazy(() => import("@/components/gst/TeamAndAuditWorkspace").then(m => ({ default: m.TeamAndAuditWorkspace })));
+const GoGstSettingsCenter = lazy(() => import("@/components/gst/GoGstSettingsCenter").then(m => ({ default: m.GoGstSettingsCenter })));
 import { AVAILABLE_FINANCIAL_YEARS, DOC_KIND_META, validateGSTIN } from "@/lib/gst-tools";
 import { generateQrDataUrl } from "@/lib/qr";
 import {
@@ -583,6 +584,7 @@ export default function RupeeLedger() {
   const [activeStaff, setActiveStaff] = useState<StaffAccount | null>(null);
   const [suiteState, setSuiteState] = useState<GstSuiteState>(createDefaultSuiteState);
   const [suiteLoaded, setSuiteLoaded] = useState(false);
+  const [settingsPanelMode, setSettingsPanelMode] = useState<"gogst" | "system">("gogst");
   const [phoneInput, setPhoneInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -4881,12 +4883,83 @@ export default function RupeeLedger() {
           )}
 
           {activeTab === "settings" && (
-            <div className="space-y-8 animate-in fade-in slide-in-from-right-2 duration-500 pb-12">
-               <div>
-                  <h2 className="font-headline text-3xl font-semibold">System Settings</h2>
-                  <p className="text-muted-foreground font-medium text-sm">Manage business profile, subscription, security, and backups</p>
+            <div className="space-y-6 animate-in fade-in slide-in-from-right-2 duration-500 pb-12">
+               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-4">
+                  <div>
+                    <h2 className="font-headline text-2xl sm:text-3xl font-semibold">Settings &amp; Configuration</h2>
+                    <p className="text-muted-foreground font-medium text-sm">
+                      All 25 GoGSTBill Settings &amp; Application Options plus RupeeLedger Security, License Keys &amp; Cloud Backups
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant={settingsPanelMode === "gogst" ? "default" : "outline"}
+                      className={settingsPanelMode === "gogst" ? "bg-[#00A878] hover:bg-[#009268] text-white" : ""}
+                      onClick={() => setSettingsPanelMode("gogst")}
+                    >
+                      GST Settings &amp; App Options (25 Tabs)
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={settingsPanelMode === "system" ? "default" : "outline"}
+                      onClick={() => setSettingsPanelMode("system")}
+                    >
+                      Account, PIN, License &amp; Cloud Sync
+                    </Button>
+                  </div>
                 </div>
 
+                {settingsPanelMode === "gogst" ? (
+                  <ErrorBoundary>
+                    <Suspense fallback={<ModuleLoading />}>
+                      <GoGstSettingsCenter
+                        businessProfile={businessProfile}
+                        setBusinessProfile={setBusinessProfile}
+                        subscription={subscription}
+                        user={user}
+                        suiteSettings={suiteState.suiteSettings}
+                        onUpdateSuiteSettings={(next) =>
+                          updateSuite((prev) => ({ ...prev, suiteSettings: next }))
+                        }
+                        staffAccounts={suiteState.staffAccounts}
+                        onSaveStaff={(s) =>
+                          updateSuite((prev) => ({
+                            ...prev,
+                            staffAccounts: prev.staffAccounts.some((x) => x.id === s.id)
+                              ? prev.staffAccounts.map((x) => (x.id === s.id ? s : x))
+                              : [s, ...prev.staffAccounts],
+                          }))
+                        }
+                        onDeleteStaff={(id) =>
+                          updateSuite((prev) => ({
+                            ...prev,
+                            staffAccounts: prev.staffAccounts.filter((x) => x.id !== id),
+                          }))
+                        }
+                        activityLogs={suiteState.activityLogs}
+                        loginLogs={suiteState.loginLogs}
+                        goDriveFiles={suiteState.goDriveFiles}
+                        onAddDriveFile={(f) =>
+                          updateSuite((prev) => ({ ...prev, goDriveFiles: [f, ...prev.goDriveFiles] }))
+                        }
+                        onDeleteDriveFile={(id) =>
+                          updateSuite((prev) => ({
+                            ...prev,
+                            goDriveFiles: prev.goDriveFiles.filter((x) => x.id !== id),
+                          }))
+                        }
+                        documents={suiteState.documents}
+                        clients={clients}
+                        inventory={inventory}
+                        invoices={invoices}
+                        expenses={expenses}
+                        onLogActivity={(a, t, d) => logActivity(a, t, d, "Settings")}
+                        onOpenSecurityTab={() => setSettingsPanelMode("system")}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
+                ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   {/* User Profile / Session Card */}
                   {user && (
@@ -5675,6 +5748,7 @@ export default function RupeeLedger() {
                     </CardContent>
                   </Card>
                 </div>
+                )}
             </div>
           )}
           </div>

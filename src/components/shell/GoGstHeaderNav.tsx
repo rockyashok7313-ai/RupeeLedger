@@ -130,7 +130,7 @@ export function GoGstHeaderNav({
   };
 
   const tabClass = (active: boolean) =>
-    `flex items-center gap-1.5 px-2.5 lg:px-3 py-2.5 text-xs lg:text-[13px] whitespace-nowrap border-r border-border/60 border-b-[3px] transition-colors cursor-pointer ${
+    `flex items-center gap-1.5 px-2 2xl:px-3 py-2.5 text-xs xl:text-[13px] whitespace-nowrap border-r border-border/60 border-b-[3px] transition-colors cursor-pointer ${
       active
         ? 'border-b-[#FF5722] text-foreground font-semibold bg-emerald-50/50 dark:bg-emerald-950/30'
         : 'border-b-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 font-medium'
