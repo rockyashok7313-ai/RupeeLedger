@@ -30,7 +30,18 @@ import {
   Sun,
   Boxes,
   LogOut,
-  Command
+  Command,
+  Users,
+  Package,
+  ShoppingCart,
+  Truck,
+  CreditCard,
+  Calculator,
+  FolderOpen,
+  ShieldCheck,
+  BarChart3,
+  QrCode,
+  ArrowLeft
 } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Account, Transaction, AccountType, TransactionType, BusinessProfile, Subscription, SecuritySettings, UserProfile, Client, InventoryItem, Invoice, Expense, RecurringTemplate, Receipt } from "@/lib/types";
@@ -83,12 +94,34 @@ import { ERP_SECTIONS, ERP_SECTION_LABELS, type ErpSection } from "@/components/
 import { CommandPalette, type PaletteItem } from "@/components/shell/CommandPalette";
 import { cn } from "@/lib/utils";
 import { MobileTabBar } from "@/components/shell/MobileTabBar";
+import { GoGstHeaderNav } from "@/components/shell/GoGstHeaderNav";
 import { CashflowStrip } from "@/components/shell/CashflowStrip";
 import { ReportPrint } from "@/components/ReportPrint";
 import { DailyReport } from "@/components/DailyReport";
 const GSTModule = lazy(() => import("@/components/gst/GSTModule").then(m => ({ default: m.GSTModule })));
 const ExpenseTracker = lazy(() => import("@/components/gst/ExpenseTracker").then(m => ({ default: m.ExpenseTracker })));
 const ErpHub = lazy(() => import("@/components/erp/ErpHub").then(m => ({ default: m.ErpHub })));
+const GoGstDashboard = lazy(() => import("@/components/gst/GoGstDashboard").then(m => ({ default: m.GoGstDashboard })));
+const DocumentWorkspace = lazy(() => import("@/components/gst/DocumentWorkspace").then(m => ({ default: m.DocumentWorkspace })));
+const PartiesWorkspace = lazy(() => import("@/components/gst/PartiesWorkspace").then(m => ({ default: m.PartiesWorkspace })));
+const InventoryWorkspace = lazy(() => import("@/components/gst/InventoryWorkspace").then(m => ({ default: m.InventoryWorkspace })));
+const PaymentsWorkspace = lazy(() => import("@/components/gst/PaymentsWorkspace").then(m => ({ default: m.PaymentsWorkspace })));
+const ReportsComplianceWorkspace = lazy(() => import("@/components/gst/ReportsComplianceWorkspace").then(m => ({ default: m.ReportsComplianceWorkspace })));
+const FreeGstTools = lazy(() => import("@/components/gst/FreeGstTools").then(m => ({ default: m.FreeGstTools })));
+const BusinessLettersAndDrive = lazy(() => import("@/components/gst/BusinessLettersAndDrive").then(m => ({ default: m.BusinessLettersAndDrive })));
+const TeamAndAuditWorkspace = lazy(() => import("@/components/gst/TeamAndAuditWorkspace").then(m => ({ default: m.TeamAndAuditWorkspace })));
+import { AVAILABLE_FINANCIAL_YEARS, DOC_KIND_META, validateGSTIN } from "@/lib/gst-tools";
+import { generateQrDataUrl } from "@/lib/qr";
+import {
+  appendActivityLog,
+  appendLoginLog,
+  createDefaultSuiteState,
+  hasStaffPermission,
+  isWithinStaffAccessWindow,
+  loadSuiteState,
+  saveSuiteState,
+} from "@/lib/gst-suite-store";
+import type { ActivityLogEntry, DocKind, GstSuiteState, PermissionModule, StaffAccount } from "@/lib/gst-suite-types";
 
 /** How many days of local auto-backup to keep on this device. */
 const LOCAL_BACKUP_SLOTS = 3;
@@ -220,7 +253,25 @@ export const getDerivedTier = (sub: Subscription): "FREE" | "MONTHLY" | "YEARLY"
   return "MONTHLY";
 };
 
-const APP_TABS = ["dashboard", "expenses", "ledger", "analytics", "gst", "erp", "settings"] as const;
+const APP_TABS = [
+  "dashboard",
+  "gst_sales",
+  "gst_purchase",
+  "gst_other",
+  "gst_parties",
+  "gst_inventory",
+  "gst_payments",
+  "expenses",
+  "gst_reports",
+  "gst_tools",
+  "gst_letters",
+  "gst_team",
+  "ledger",
+  "analytics",
+  "gst",
+  "erp",
+  "settings",
+] as const;
 type AppTab = (typeof APP_TABS)[number];
 
 function readTabFromUrl(): AppTab {
@@ -246,33 +297,58 @@ function writeUrlParams(params: Record<string, string | null>) {
 
 const NAV_GROUPS: {
   label: string;
-  items: { label: string; tab: AppTab | null; icon: React.ComponentType<{ className?: string }>; keywords?: string }[];
+  items: { label: string; tab: AppTab | null; icon: React.ComponentType<{ className?: string }>; keywords?: string; perm?: PermissionModule }[];
 }[] = [
   {
-    label: "Money",
+    label: "GST Billing & Suite",
     items: [
-      { label: "Today", tab: "dashboard", icon: LayoutDashboard, keywords: "home dashboard overview" },
-      { label: "Expenses", tab: "expenses", icon: ExpenseIcon, keywords: "spend purchases vendor categories gst expenses" },
-      { label: "Ledgers", tab: "ledger", icon: History, keywords: "accounts statement khata" },
-      { label: "Cash flow", tab: "analytics", icon: TrendingUp, keywords: "analytics charts income expense" },
-      { label: "Daily report", tab: null, icon: CalendarDays, keywords: "day book print" },
+      { label: "Dashboard", tab: "dashboard", icon: LayoutDashboard, keywords: "home dashboard analytics quick links", perm: "dashboard" },
+      { label: "Sale Invoice & Docs", tab: "gst_sales", icon: FileText, keywords: "sale invoice quotation proforma export sez credit note", perm: "sale" },
+      { label: "Purchase & AI Import", tab: "gst_purchase", icon: ShoppingCart, keywords: "purchase bill order debit note ai import", perm: "purchase" },
+      { label: "Challans & Job Work", tab: "gst_other", icon: Truck, keywords: "delivery challan job work packing list", perm: "sale" },
+      { label: "Customers / Vendors", tab: "gst_parties", icon: Users, keywords: "customer vendor gstin party credit limit", perm: "customer" },
+      { label: "Products & BOM", tab: "gst_inventory", icon: Package, keywords: "product stock batch serial bom barcode price list", perm: "product" },
+      { label: "Payments & Cheques", tab: "gst_payments", icon: CreditCard, keywords: "payment receipt advance reminder cheque", perm: "payment" },
+      { label: "Expense / Income", tab: "expenses", icon: ExpenseIcon, keywords: "spend purchases vendor categories gst expenses income", perm: "expense" },
     ],
   },
   {
-    label: "Business",
+    label: "Compliance & Team",
     items: [
-      { label: "GST & invoices", tab: "gst", icon: FileText, keywords: "bill tax gstr receipt" },
-      { label: "Stock & orders", tab: "erp", icon: Boxes, keywords: "erp inventory purchase sales products" },
+      { label: "GSTR & Tally Reports", tab: "gst_reports", icon: BarChart3, keywords: "gstr1 gstr2b gstr3b hsn pnl tally xml", perm: "report" },
+      { label: "Free GST Tools", tab: "gst_tools", icon: Calculator, keywords: "gst calculator gstin lookup hsn finder", perm: "report" },
+      { label: "Letters & Go Drive", tab: "gst_letters", icon: FolderOpen, keywords: "business letter bank noc go drive income", perm: "sale" },
+      { label: "Staff & Audit Logs", tab: "gst_team", icon: ShieldCheck, keywords: "staff user id permissions activity log login log upi", perm: "settings" },
+    ],
+  },
+  {
+    label: "Khata & ERP",
+    items: [
+      { label: "Ledgers (Khata)", tab: "ledger", icon: History, keywords: "accounts statement khata", perm: "dashboard" },
+      { label: "Cash flow", tab: "analytics", icon: TrendingUp, keywords: "analytics charts income expense", perm: "report" },
+      { label: "Daily report", tab: null, icon: CalendarDays, keywords: "day book print", perm: "report" },
+      { label: "Classic GST View", tab: "gst", icon: QrCode, keywords: "legacy gst module", perm: "sale" },
+      { label: "Stock & orders (Cloud)", tab: "erp", icon: Boxes, keywords: "erp inventory purchase sales products", perm: "product" },
     ],
   },
 ];
 
 const TAB_TITLES: Record<AppTab, string> = {
-  dashboard: "Today",
-  expenses: "Expenses",
+  dashboard: "Dashboard",
+  gst_sales: "Sale Invoice & Sales Docs",
+  gst_purchase: "Purchase & AI Import",
+  gst_other: "Delivery Challans & Job Work",
+  gst_parties: "Customers & Vendors",
+  gst_inventory: "Products, Batch & BOM",
+  gst_payments: "Payments & Cheques",
+  expenses: "Expenses & Income",
+  gst_reports: "GST Returns & Tally Reports",
+  gst_tools: "Free GST Tools",
+  gst_letters: "Business Letters & Go Drive",
+  gst_team: "Staff Permissions & Audit Logs",
   ledger: "Ledgers",
   analytics: "Cash flow",
-  gst: "GST & invoices",
+  gst: "Classic GST & invoices",
   erp: "Stock & orders",
   settings: "Settings",
 };
@@ -325,11 +401,33 @@ export default function RupeeLedger() {
   }, []);
   const theme = useTheme();
   const [isCommandOpen, setIsCommandOpen] = useState(false);
+  const [quickCreateRequest, setQuickCreateRequest] = useState<{ kind: DocKind; nonce: number } | null>(null);
+  const triggerQuickCreateDoc = (kind: DocKind) => {
+    const dir = DOC_KIND_META[kind].direction;
+    const targetTab: AppTab = dir === "purchase" ? "gst_purchase" : dir === "other" ? "gst_other" : "gst_sales";
+    setActiveTab(targetTab);
+    setQuickCreateRequest({ kind, nonce: Date.now() });
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setIsCommandOpen((o) => !o);
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const k = e.key.toLowerCase();
+        const docMap: Record<string, DocKind> = {
+          s: "tax_invoice", p: "purchase_invoice", q: "quotation", d: "delivery_challan",
+          f: "proforma", u: "purchase_order", o: "sales_order", j: "job_work_out",
+          r: "credit_note", b: "debit_note", t: "service_request",
+        };
+        if (docMap[k]) { e.preventDefault(); triggerQuickCreateDoc(docMap[k]); return; }
+        const navMap: Record<string, AppTab> = {
+          h: "dashboard", c: "gst_parties", i: "gst_inventory", e: "expenses", a: "gst_payments", l: "ledger",
+        };
+        if (navMap[k]) { e.preventDefault(); setActiveTab(navMap[k]); }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -476,9 +574,15 @@ export default function RupeeLedger() {
 
   // Authentication States
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [showLanding, setShowLanding] = useState(true);
+  const [showLanding, setShowLanding] = useState(false);
   const [showLogin, setShowLogin] = useState(true);
-  const [loginTab, setLoginTab] = useState<"google" | "phone" | "email" | "whatsapp">("google");
+  const [loginTab, setLoginTab] = useState<"google" | "phone" | "email" | "whatsapp" | "userid">("phone");
+  const [staffUserIdInput, setStaffUserIdInput] = useState("");
+  const [staffPasswordInput, setStaffPasswordInput] = useState("");
+  const [rememberDevice, setRememberDevice] = useState(true);
+  const [activeStaff, setActiveStaff] = useState<StaffAccount | null>(null);
+  const [suiteState, setSuiteState] = useState<GstSuiteState>(createDefaultSuiteState);
+  const [suiteLoaded, setSuiteLoaded] = useState(false);
   const [phoneInput, setPhoneInput] = useState("");
   const [otpInput, setOtpInput] = useState("");
   const [otpSent, setOtpSent] = useState(false);
@@ -584,11 +688,17 @@ export default function RupeeLedger() {
       savedTransactions = localStorage.getItem("rupee_ledger_transactions");
     }
 
-    if (savedAccounts) setAccounts(JSON.parse(savedAccounts));
-    else setAccounts([]);
-    
-    if (savedTransactions) setTransactions(JSON.parse(savedTransactions));
-    else setTransactions([]);
+    const safeParse = <T,>(raw: string | null, fallback: T): T => {
+      if (!raw || raw === "undefined" || raw === "null") return fallback;
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
+        return fallback;
+      }
+    };
+
+    setAccounts(safeParse(savedAccounts, []));
+    setTransactions(safeParse(savedTransactions, []));
 
     let savedClients = localStorage.getItem(`rupee_ledger_clients_${guestUserId}_${activeBranchId}`);
     if (!savedClients && activeBranchId === "hq") savedClients = localStorage.getItem(`rupee_ledger_clients_${guestUserId}`);
@@ -603,33 +713,35 @@ export default function RupeeLedger() {
     let savedReceipts = localStorage.getItem(`rupee_ledger_receipts_${guestUserId}_${activeBranchId}`);
     if (!savedReceipts && activeBranchId === "hq") savedReceipts = localStorage.getItem(`rupee_ledger_receipts_${guestUserId}`);
 
-    if (savedClients) setClients(JSON.parse(savedClients)); else setClients([]);
-    if (savedInventory) setInventory(JSON.parse(savedInventory)); else setInventory([]);
-    if (savedInvoices) setInvoices(JSON.parse(savedInvoices)); else setInvoices([]);
-    if (savedExpenses) setExpenses(JSON.parse(savedExpenses)); else setExpenses([]);
-    if (savedRecurring) setRecurringTemplates(JSON.parse(savedRecurring)); else setRecurringTemplates([]);
-    if (savedReceipts) setReceipts(JSON.parse(savedReceipts)); else setReceipts([]);
+    setClients(safeParse(savedClients, []));
+    setInventory(safeParse(savedInventory, []));
+    setInvoices(safeParse(savedInvoices, []));
+    setExpenses(safeParse(savedExpenses, []));
+    setRecurringTemplates(safeParse(savedRecurring, []));
+    setReceipts(safeParse(savedReceipts, []));
 
     const savedCloudBackup = localStorage.getItem("rupee_ledger_cloud_backup_enabled");
     if (savedCloudBackup !== null) {
-      setCloudBackupEnabled(JSON.parse(savedCloudBackup));
+      setCloudBackupEnabled(safeParse(savedCloudBackup, true));
     }
 
     const savedProfile = localStorage.getItem("rupee_ledger_business_profile");
-    if (savedProfile) setBusinessProfile(JSON.parse(savedProfile));
+    const parsedProfile = safeParse<BusinessProfile | null>(savedProfile, null);
+    if (parsedProfile && typeof parsedProfile === "object") {
+      setBusinessProfile(parsedProfile);
+    }
 
     const savedSub = localStorage.getItem("rupee_ledger_subscription");
-    if (savedSub) {
-      const parsedSub = JSON.parse(savedSub);
-      // Migrate old pricing to new pricing
+    const parsedSub = safeParse<Subscription | null>(savedSub, null);
+    if (parsedSub && typeof parsedSub === "object") {
       if (parsedSub.price === '₹500 / month' || parsedSub.price === '₹500/month') parsedSub.price = '₹199 / month';
       if (parsedSub.price === '₹5,000 / year' || parsedSub.price === '₹5000 / year') parsedSub.price = '₹1,999 / year';
       setSubscription(parsedSub);
     }
 
     const savedSecurity = localStorage.getItem("rupee_ledger_security");
-    if (savedSecurity) {
-      const parsedSec = JSON.parse(savedSecurity);
+    const parsedSec = safeParse<SecuritySettings | null>(savedSecurity, null);
+    if (parsedSec && typeof parsedSec === "object") {
       const migrated = await migrateSecuritySettings(parsedSec, guestUserId);
       setSecuritySettings(migrated);
       if (migrated.pinEnabled && (migrated.hashedPinCode || migrated.pinCode)) {
@@ -1254,6 +1366,104 @@ export default function RupeeLedger() {
   const saveExpense = (expense: Expense, original?: Expense) => commitExpense(expense, original, false);
   const deleteExpense = (expense: Expense) => commitExpense(expense, expense, true);
 
+  // Load & persist GoGSTBill-suite extended workspace (documents, batch/serial, BOM, staff, audit logs, Go Drive)
+  const suiteScope = `${user?.id || 'guest_local'}_${activeBranchId}`;
+  useEffect(() => {
+    let alive = true;
+    setSuiteLoaded(false);
+    loadSuiteState(suiteScope).then((loaded) => {
+      if (!alive) return;
+      setSuiteState(loaded);
+      setSuiteLoaded(true);
+    });
+    return () => { alive = false; };
+  }, [suiteScope]);
+
+  useEffect(() => {
+    if (!suiteLoaded) return;
+    void saveSuiteState(suiteScope, suiteState);
+  }, [suiteState, suiteScope, suiteLoaded]);
+
+  const updateSuite = (updater: (prev: GstSuiteState) => GstSuiteState) => {
+    setSuiteState((prev) => updater(prev));
+  };
+
+  const logActivity = (
+    action: ActivityLogEntry['action'],
+    target: string,
+    details: string,
+    moduleName: string = activeTab,
+  ) => {
+    const actor = activeStaff ? `${activeStaff.name} (${activeStaff.userId})` : (user?.name || 'Owner');
+    updateSuite((prev) => ({
+      ...prev,
+      activityLogs: appendActivityLog(prev.activityLogs, { actor, action, module: moduleName, target, details }),
+    }));
+  };
+
+  const handleStaffLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const uid = staffUserIdInput.trim();
+    const pwd = staffPasswordInput.trim();
+    if (!uid || !pwd) {
+      toast({ title: 'Enter User ID & Password', variant: 'destructive' });
+      return;
+    }
+    const candidateState = suiteState.staffAccounts.length ? suiteState : await loadSuiteState(`guest_local_${activeBranchId}`);
+    const match = candidateState.staffAccounts.find(
+      (s) => s.userId.toLowerCase() === uid.toLowerCase() && s.password === pwd,
+    );
+    if (!match) {
+      toast({ title: 'Invalid Staff Credentials', description: 'Check User ID or Password.', variant: 'destructive' });
+      return;
+    }
+    if (!isWithinStaffAccessWindow(match)) {
+      updateSuite((prev) => ({
+        ...prev,
+        loginLogs: appendLoginLog(prev.loginLogs, {
+          actor: `${match.name} (${match.userId})`,
+          method: 'Staff User ID',
+          device: navigator.userAgent.slice(0, 64),
+          location: 'Web Browser',
+          status: 'Blocked (Outside Hours)',
+        }),
+      }));
+      toast({
+        title: 'Access Outside Working Hours',
+        description: match.timeAccess.enabled
+          ? `Allowed window: ${match.timeAccess.startTime} - ${match.timeAccess.endTime}.`
+          : 'This staff account is currently disabled.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const staffUser: UserProfile = {
+      id: 'guest_local',
+      name: `${match.name} (${match.role})`,
+      email: match.email || undefined,
+      phone: match.phone || undefined,
+      authMethod: 'guest',
+      createdAt: Date.now(),
+    };
+    setActiveStaff(match);
+    setUser(staffUser);
+    await loadLocalStorageData('guest_local');
+    updateSuite((prev) => ({
+      ...prev,
+      loginLogs: appendLoginLog(prev.loginLogs, {
+        actor: `${match.name} (${match.userId})`,
+        method: 'Staff User ID',
+        device: navigator.userAgent.slice(0, 64),
+        location: 'Web Browser',
+        status: 'Success',
+      }),
+    }));
+    setShowLogin(false);
+    setIsLocked(false);
+    setStaffPasswordInput('');
+    toast({ title: `Signed in as ${match.name}`, description: `Role: ${match.role}` });
+  };
+
   // User Authentication Logic
   const handleGuestLogin = () => {
     const guestUser: UserProfile = {
@@ -1843,13 +2053,20 @@ export default function RupeeLedger() {
     setUser(null);
     setAccounts([]);
     setTransactions([]);
-    setBusinessProfile(undefined as any);
+    setBusinessProfile({
+      companyName: "",
+      address: "",
+      gstin: "",
+      phone: "",
+      printFooter: ""
+    });
     setClients([]);
     setInventory([]);
     setInvoices([]);
     setExpenses([]);
     setRecurringTemplates([]);
     setReceipts([]);
+    setActiveStaff(null);
     setShowLogin(true);
     setIsLocked(false);
   };
@@ -3062,344 +3279,339 @@ export default function RupeeLedger() {
     );
   }
 
+  if (showLanding) {
+    return <LandingPage onLoginClick={() => setShowLanding(false)} />;
+  }
+
   if (showLogin) {
+    const appQrUrl = typeof window !== "undefined" ? generateQrDataUrl(window.location.origin, 112) : "";
     return (
       <>
-      <div className="fixed inset-0 z-[10000] flex flex-col items-center justify-center overflow-y-auto bg-sand-950 p-4 text-sand-50 animate-in fade-in duration-300">
-        {/* Warm brand wash instead of a flat slate field, so the login shares
-            the ledger's palette rather than looking like a different product. */}
-        <div
-          aria-hidden
-          className="pointer-events-none fixed inset-0 -z-10"
-          style={{
-            background:
-              "radial-gradient(60rem 40rem at 50% -10%, hsl(var(--brand-700) / 0.28), transparent 60%), radial-gradient(40rem 30rem at 90% 110%, hsl(var(--teal-700) / 0.18), transparent 60%)",
-          }}
-        />
+      <div className="fixed inset-0 z-[10000] flex overflow-y-auto bg-[#f8f9fa] text-slate-900 animate-in fade-in duration-300">
         <Toaster />
-        <div className="w-full max-w-md space-y-6 rounded-2xl border border-white/10 bg-white/[0.04] p-8 shadow-xl backdrop-blur-xl">
 
-          {/* Brand Logo Header */}
-          <div className="flex flex-col items-center space-y-2 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 shadow-lg ring-1 ring-teal-500/25">
-              <span className="text-3xl font-extrabold text-primary-foreground">₹</span>
+        {/* Left GoGSTBill-style Emerald & Navy Brand Panel */}
+        <div className="hidden lg:flex lg:w-[46%] flex-col justify-between bg-gradient-to-br from-[#047857] via-[#059669] to-[#0f2942] p-10 text-white relative overflow-hidden">
+          <div className="relative z-10 space-y-6">
+            <div className="flex items-center gap-3">
+              <div className="h-12 w-12 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center border border-white/20">
+                <span className="text-2xl font-extrabold">₹</span>
+              </div>
+              <div>
+                <h2 className="text-2xl font-extrabold tracking-tight">RupeeLedger GST Pro</h2>
+                <p className="text-xs text-emerald-100">Complete GST Billing, Inventory, Khata &amp; E-Invoicing</p>
+              </div>
             </div>
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-white">RupeeLedger</h1>
-            <div className="rule-gold w-16" aria-hidden />
-            <p className="text-xs text-sand-400">Select an authentication profile to open your ledger</p>
+
+            <div className="space-y-3 pt-4">
+              <p className="text-2xl font-bold leading-snug">
+                Fast, GST-Compliant Billing &amp; Accounting Built for Indian Businesses
+              </p>
+              <ul className="space-y-2 text-sm text-emerald-50/90">
+                <li className="flex items-center gap-2"><CheckCircle className="h-4 w-4 text-amber-300" /> 15+ Invoice Templates, Thermal POS &amp; UPI QR</li>
+                <li className="flex items-center gap-2"><CheckCircle className="h-4 w-4 text-amber-300" /> 1-Click E-Invoice (IRN), E-Way Bill &amp; GSTR-1/2B/3B</li>
+                <li className="flex items-center gap-2"><CheckCircle className="h-4 w-4 text-amber-300" /> Batch, Serial, BOM, Staff Permissions &amp; Cheque Print</li>
+              </ul>
+            </div>
           </div>
 
-          {/* Login Mode Tab Switches */}
-          <div role="tablist" aria-label="Authentication method" className="grid grid-cols-4 gap-1 rounded-lg border border-white/10 bg-black/25 p-1">
-            {(["google", "phone", "whatsapp", "email"] as const).map((tab) => (
+          <div className="relative z-10 rounded-2xl bg-white/10 backdrop-blur border border-white/20 p-5 flex items-center gap-4">
+            {appQrUrl && (
+              <img src={appQrUrl} alt="Open Mobile App QR" className="h-24 w-24 rounded-xl bg-white p-1.5 shrink-0" />
+            )}
+            <div className="space-y-1">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-amber-300">Scan QR Code to Open Mobile App</p>
+              <p className="text-xs text-emerald-50/90">Install as PWA or access anytime on Android, iOS &amp; Desktop with instant cloud sync.</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Login Card */}
+        <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-8 overflow-y-auto">
+          <div className="w-full max-w-md space-y-5 rounded-2xl border border-slate-200 bg-white p-7 shadow-lg">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="h-10 w-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-extrabold text-xl">₹</div>
+                <div>
+                  <h1 className="text-xl font-extrabold text-slate-900">Login</h1>
+                  <p className="text-xs text-slate-500">Access your RupeeLedger GST workspace</p>
+                </div>
+              </div>
               <button
-                key={tab}
                 type="button"
-                role="tab"
-                aria-selected={loginTab === tab}
-                onClick={() => {
-                  setLoginTab(tab);
-                  setOtpSent(false);
-                  setWhatsappOtpSent(false);
-                }}
-                className={`rounded py-1.5 text-2xs font-semibold capitalize transition-all duration-base ease-out-quint ${
-                  loginTab === tab
-                    ? "bg-gradient-to-br from-brand-600 to-brand-700 text-primary-foreground shadow-sm"
-                    : "text-sand-400 hover:bg-white/5 hover:text-sand-100"
-                }`}
+                onClick={() => setShowLanding(true)}
+                className="text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-1"
               >
-                {tab === 'whatsapp' ? 'WhatsApp' : tab}
+                <ArrowLeft className="h-3.5 w-3.5" /> Features &amp; Tools
               </button>
-            ))}
-          </div>
+            </div>
 
-          {/* Tab Content */}
-          <div className="space-y-4 pt-2">
-            
-            {/* Google Sign-in tab */}
-            {loginTab === "google" && (
-              <div className="space-y-4 flex flex-col items-center py-4">
-                <p className="text-xs text-center text-muted-foreground leading-relaxed px-4">
-                  Log in securely using your Google account to enable auto-backups and cloud database syncing.
-                </p>
+            {/* 5 Auth Mode Tabs including Staff User ID */}
+            <div role="tablist" aria-label="Authentication method" className="grid grid-cols-5 gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1">
+              {(["phone", "whatsapp", "email", "google", "userid"] as const).map((tab) => (
                 <button
+                  key={tab}
                   type="button"
-                  onClick={handleGoogleLogin}
-                  className="w-full flex items-center justify-center gap-3 bg-white text-sand-900 font-bold hover:bg-sand-100 active:scale-[0.98] transition-all h-11 px-4 rounded-lg shadow-md border"
+                  role="tab"
+                  aria-selected={loginTab === tab}
+                  onClick={() => {
+                    setLoginTab(tab);
+                    setOtpSent(false);
+                    setWhatsappOtpSent(false);
+                  }}
+                  className={`rounded py-1.5 text-[11px] font-semibold transition-all ${
+                    loginTab === tab
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "text-slate-600 hover:bg-white/60"
+                  }`}
                 >
-                  <svg className="h-5 w-5" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                    />
-                  </svg>
-                  Sign in with Google
+                  {tab === 'whatsapp' ? 'WhatsApp' : tab === 'userid' ? 'User ID' : tab.charAt(0).toUpperCase() + tab.slice(1)}
                 </button>
-              </div>
-            )}
+              ))}
+            </div>
 
-            {/* Phone OTP Sign-in tab */}
-            {loginTab === "phone" && (
-              <div className="space-y-4">
-                {!otpSent ? (
-                  <div className="space-y-3">
-                    <Label htmlFor="phoneLogin" className="text-xs text-sand-300">Enter Contact Phone Number</Label>
-                    <div className="flex gap-2">
-                      <span className="flex items-center justify-center bg-sand-950 border border-sand-800 text-sm font-semibold rounded-lg px-3 h-11 shrink-0">+91</span>
-                      <Input
-                        id="phoneLogin"
-                        type="tel"
-                        maxLength={10}
-                        placeholder="9876543210"
-                        className="bg-sand-950 border-sand-800 text-white h-11"
-                        value={phoneInput}
-                        onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={handleSendOTP}
-                      className="w-full h-11 bg-primary text-white hover:bg-primary/95"
-                    >
-                      Send SMS OTP Challenge
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <Label htmlFor="otpCode" className="text-xs text-sand-300">Enter 6-Digit OTP Code</Label>
-                    {generatedOtp && (
-                      <div className="bg-sand-800 rounded-lg p-3 text-center">
-                        <p className="text-[10px] text-sand-400 mb-1">Demo OTP</p>
-                        <p className="text-2xl font-mono font-bold text-warning tracking-widest">{generatedOtp}</p>
-                      </div>
-                    )}
-                    <Input
-                      id="otpCode"
-                      type="text"
-                      maxLength={6}
-                      placeholder="xxxxxx"
-                      className="bg-sand-950 border-sand-800 text-white text-center font-mono tracking-widest text-lg h-11"
-                      value={otpInput}
-                      onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    />
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setOtpSent(false)}
-                        className="flex-1 h-11 bg-transparent border-sand-800 hover:bg-sand-800 hover:text-white"
-                      >
-                        Back
-                      </Button>
-                      <Button
-                        type="button"
-                        onClick={handleVerifyOTP}
-                        className="flex-1 h-11 bg-primary text-white hover:bg-primary/95"
-                      >
-                        Verify & Access
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* WhatsApp OTP Sign-in tab */}
-            {loginTab === "whatsapp" && (
-              <div className="space-y-4">
-                {!whatsappOtpSent ? (
-                  <div className="space-y-3">
-                    <Label htmlFor="whatsappLogin" className="text-xs text-sand-300">Enter WhatsApp Phone Number</Label>
-                    <div className="flex gap-2">
-                      <span className="flex items-center justify-center bg-sand-950 border border-sand-800 text-sm font-semibold rounded-lg px-3 h-11 shrink-0">+91</span>
-                      <Input
-                        id="whatsappLogin"
-                        type="tel"
-                        maxLength={10}
-                        placeholder="9876543210"
-                        className="bg-sand-950 border-sand-800 text-white h-11"
-                        value={whatsappInput}
-                        onChange={(e) => setWhatsappInput(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      onClick={handleSendWhatsappOTP}
-                      disabled={whatsappOtpLoading}
-                      className="w-full h-11 bg-credit hover:bg-credit text-white font-bold"
-                    >
-                      {whatsappOtpLoading ? 'Sending...' : 'Send WhatsApp OTP'}
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <Label htmlFor="whatsappOtpCode" className="text-xs text-sand-300">Enter 6-Digit WhatsApp OTP</Label>
-                    {whatsappGeneratedOtp && (
-                      <div className="bg-sand-800 rounded-lg p-3 text-center">
-                        <p className="text-[10px] text-sand-400 mb-1">Demo OTP</p>
-                        <p className="text-2xl font-mono font-bold text-warning tracking-widest">{whatsappGeneratedOtp}</p>
-                      </div>
-                    )}
-                    <Input
-                      id="whatsappOtpCode"
-                      type="text"
-                      maxLength={6}
-                      placeholder="xxxxxx"
-                      className="bg-sand-950 border-sand-800 text-white text-center font-mono tracking-widest text-lg h-11"
-                      value={whatsappOtpInput}
-                      onChange={(e) => setWhatsappOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    />
-                    <div className="flex gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => { setWhatsappOtpSent(false); setWhatsappOtpInput(''); }}
-                        className="flex-1 h-11 bg-transparent border-sand-800 hover:bg-sand-800 hover:text-white"
-                      >
-                        Back
-                      </Button>
-                      <Button
-                        type="button"
-                        onClick={handleVerifyWhatsappOTP}
-                        disabled={whatsappOtpLoading}
-                        className="flex-1 h-11 bg-credit hover:bg-credit text-white font-bold"
-                      >
-                        {whatsappOtpLoading ? 'Verifying...' : 'Verify & Access'}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Email OTP / Password Sign-in tab */}
-            {loginTab === "email" && (
-              <div className="space-y-4">
-                {/* Mode toggle */}
-                <div className="flex justify-end">
+            {/* Tab Content */}
+            <div className="space-y-4 pt-1">
+              {loginTab === "google" && (
+                <div className="space-y-4 flex flex-col items-center py-3">
+                  <p className="text-xs text-center text-slate-500 leading-relaxed">
+                    Sign in with Google for automatic cloud database sync and multi-branch access.
+                  </p>
                   <button
                     type="button"
-                    className="text-[11px] text-primary underline underline-offset-2"
-                    onClick={() => { setEmailLoginMode(emailLoginMode === 'otp' ? 'password' : 'otp'); setEmailOtpSent(false); setEmailOtpInput(''); }}
+                    onClick={handleGoogleLogin}
+                    className="w-full flex items-center justify-center gap-3 bg-white text-slate-900 font-bold hover:bg-slate-50 active:scale-[0.98] transition-all h-11 px-4 rounded-lg shadow-sm border border-slate-300"
                   >
-                    {emailLoginMode === 'otp' ? 'Use password instead' : 'Use OTP instead (no password)'}
+                    <svg className="h-5 w-5" viewBox="0 0 24 24">
+                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                    </svg>
+                    Sign in with Google
                   </button>
                 </div>
+              )}
 
-                {/* Email OTP Mode */}
-                {emailLoginMode === 'otp' && (
-                  <div className="space-y-3">
-                    {!emailOtpSent ? (
-                      <>
-                        <div className="space-y-1">
-                          <Label htmlFor="emailOtpAddr" className="text-xs text-sand-300">Email Address</Label>
-                          <Input
-                            id="emailOtpAddr"
-                            type="email"
-                            placeholder="name@company.com"
-                            className="bg-sand-950 border-sand-800 text-white h-11"
-                            value={emailInput}
-                            onChange={(e) => setEmailInput(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && handleSendEmailOtp()}
-                          />
+              {loginTab === "phone" && (
+                <div className="space-y-3">
+                  {!otpSent ? (
+                    <>
+                      <Label htmlFor="phoneLogin" className="text-xs text-slate-600">Mobile Number *</Label>
+                      <div className="flex gap-2">
+                        <span className="flex items-center justify-center bg-slate-100 border border-slate-300 text-sm font-semibold rounded-lg px-3 h-11 shrink-0">+91</span>
+                        <Input
+                          id="phoneLogin"
+                          type="tel"
+                          maxLength={10}
+                          placeholder="Enter 10-digit mobile number"
+                          className="h-11"
+                          value={phoneInput}
+                          onChange={(e) => setPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                        />
+                      </div>
+                      <Button type="button" onClick={handleSendOTP} className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                        Login with SMS OTP
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Label htmlFor="otpCode" className="text-xs text-slate-600">Enter 6-Digit OTP</Label>
+                      {generatedOtp && (
+                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-center">
+                          <p className="text-[10px] text-amber-700">Demo OTP</p>
+                          <p className="text-xl font-mono font-bold text-amber-900 tracking-widest">{generatedOtp}</p>
                         </div>
-                        <Button
-                          type="button"
-                          onClick={handleSendEmailOtp}
-                          disabled={emailOtpLoading}
-                          className="w-full h-11 bg-primary text-white hover:bg-primary/95"
-                        >
+                      )}
+                      <Input
+                        id="otpCode"
+                        type="text"
+                        maxLength={6}
+                        placeholder="xxxxxx"
+                        className="text-center font-mono tracking-widest text-lg h-11"
+                        value={otpInput}
+                        onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      />
+                      <div className="flex gap-2">
+                        <Button type="button" variant="outline" onClick={() => setOtpSent(false)} className="flex-1 h-11">Back</Button>
+                        <Button type="button" onClick={handleVerifyOTP} className="flex-1 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Verify &amp; Login</Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {loginTab === "whatsapp" && (
+                <div className="space-y-3">
+                  {!whatsappOtpSent ? (
+                    <>
+                      <Label htmlFor="whatsappLogin" className="text-xs text-slate-600">WhatsApp Number *</Label>
+                      <div className="flex gap-2">
+                        <span className="flex items-center justify-center bg-slate-100 border border-slate-300 text-sm font-semibold rounded-lg px-3 h-11 shrink-0">+91</span>
+                        <Input
+                          id="whatsappLogin"
+                          type="tel"
+                          maxLength={10}
+                          placeholder="9876543210"
+                          className="h-11"
+                          value={whatsappInput}
+                          onChange={(e) => setWhatsappInput(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                        />
+                      </div>
+                      <Button type="button" onClick={handleSendWhatsappOTP} disabled={whatsappOtpLoading} className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                        {whatsappOtpLoading ? 'Sending...' : 'Send WhatsApp OTP'}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Label htmlFor="whatsappOtpCode" className="text-xs text-slate-600">Enter 6-Digit WhatsApp OTP</Label>
+                      {whatsappGeneratedOtp && (
+                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-center">
+                          <p className="text-[10px] text-amber-700">Demo OTP</p>
+                          <p className="text-xl font-mono font-bold text-amber-900 tracking-widest">{whatsappGeneratedOtp}</p>
+                        </div>
+                      )}
+                      <Input
+                        id="whatsappOtpCode"
+                        type="text"
+                        maxLength={6}
+                        placeholder="xxxxxx"
+                        className="text-center font-mono tracking-widest text-lg h-11"
+                        value={whatsappOtpInput}
+                        onChange={(e) => setWhatsappOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      />
+                      <div className="flex gap-2">
+                        <Button type="button" variant="outline" onClick={() => { setWhatsappOtpSent(false); setWhatsappOtpInput(''); }} className="flex-1 h-11">Back</Button>
+                        <Button type="button" onClick={handleVerifyWhatsappOTP} disabled={whatsappOtpLoading} className="flex-1 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                          {whatsappOtpLoading ? 'Verifying...' : 'Verify & Login'}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {loginTab === "email" && (
+                <div className="space-y-3">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      className="text-[11px] text-emerald-700 underline underline-offset-2"
+                      onClick={() => { setEmailLoginMode(emailLoginMode === 'otp' ? 'password' : 'otp'); setEmailOtpSent(false); setEmailOtpInput(''); }}
+                    >
+                      {emailLoginMode === 'otp' ? 'Use password instead' : 'Use OTP instead (no password)'}
+                    </button>
+                  </div>
+                  {emailLoginMode === 'otp' ? (
+                    !emailOtpSent ? (
+                      <>
+                        <Label htmlFor="emailOtpAddr" className="text-xs text-slate-600">Email Address</Label>
+                        <Input
+                          id="emailOtpAddr"
+                          type="email"
+                          placeholder="name@company.com"
+                          className="h-11"
+                          value={emailInput}
+                          onChange={(e) => setEmailInput(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Enter' && handleSendEmailOtp()}
+                        />
+                        <Button type="button" onClick={handleSendEmailOtp} disabled={emailOtpLoading} className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
                           {emailOtpLoading ? 'Sending...' : 'Send OTP to Email'}
                         </Button>
                       </>
                     ) : (
                       <>
-                        <p className="text-xs text-sand-400">OTP sent to <span className="text-white font-semibold">{emailInput}</span></p>
-                        <div className="space-y-1">
-                          <Label htmlFor="emailOtpCode" className="text-xs text-sand-300">Enter 6-Digit OTP</Label>
-                          <Input
-                            id="emailOtpCode"
-                            type="text"
-                            maxLength={6}
-                            placeholder="xxxxxx"
-                            className="bg-sand-950 border-sand-800 text-white text-center font-mono tracking-widest text-lg h-11"
-                            value={emailOtpInput}
-                            onChange={(e) => setEmailOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            onKeyDown={(e) => e.key === 'Enter' && handleVerifyEmailOtp()}
-                            autoFocus
-                          />
-                        </div>
+                        <p className="text-xs text-slate-500">OTP sent to <span className="font-semibold text-slate-800">{emailInput}</span></p>
+                        <Input
+                          id="emailOtpCode"
+                          type="text"
+                          maxLength={6}
+                          placeholder="xxxxxx"
+                          className="text-center font-mono tracking-widest text-lg h-11"
+                          value={emailOtpInput}
+                          onChange={(e) => setEmailOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          onKeyDown={(e) => e.key === 'Enter' && handleVerifyEmailOtp()}
+                        />
                         <div className="flex gap-2">
-                          <Button type="button" variant="outline" onClick={() => { setEmailOtpSent(false); setEmailOtpInput(''); }} className="flex-1 h-11 bg-transparent border-sand-800 hover:text-white">Back</Button>
-                          <Button type="button" onClick={handleVerifyEmailOtp} disabled={emailOtpLoading} className="flex-1 h-11 bg-primary text-white hover:bg-primary/95">
-                            {emailOtpLoading ? 'Verifying...' : 'Verify & Sign In'}
+                          <Button type="button" variant="outline" onClick={() => { setEmailOtpSent(false); setEmailOtpInput(''); }} className="flex-1 h-11">Back</Button>
+                          <Button type="button" onClick={handleVerifyEmailOtp} disabled={emailOtpLoading} className="flex-1 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                            {emailOtpLoading ? 'Verifying...' : 'Verify & Login'}
                           </Button>
                         </div>
-                        <button type="button" className="text-[11px] text-muted-foreground w-full text-center" onClick={handleSendEmailOtp}>Resend OTP</button>
                       </>
-                    )}
+                    )
+                  ) : (
+                    <form onSubmit={handleEmailLogin} className="space-y-3">
+                      <div className="space-y-1">
+                        <Label htmlFor="emailInput" className="text-xs text-slate-600">Email Address</Label>
+                        <Input id="emailInput" type="email" required placeholder="name@company.com" className="h-11" value={emailInput} onChange={(e) => setEmailInput(e.target.value)} />
+                      </div>
+                      <div className="space-y-1 relative">
+                        <Label htmlFor="passInput" className="text-xs text-slate-600">Password</Label>
+                        <Input id="passInput" type={showPassword ? "text" : "password"} required placeholder="••••••••" className="h-11 pr-10" value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} />
+                        <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-7 text-slate-400 hover:text-slate-700">
+                          {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                      <Button type="submit" className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Log In / Create Account</Button>
+                    </form>
+                  )}
+                </div>
+              )}
+
+              {loginTab === "userid" && (
+                <form onSubmit={handleStaffLogin} className="space-y-3">
+                  <p className="text-xs text-slate-500">Sign in using a Staff User ID created under Staff &amp; Audit Logs.</p>
+                  <div className="space-y-1">
+                    <Label htmlFor="staffUid" className="text-xs text-slate-600">Staff User ID *</Label>
+                    <Input id="staffUid" placeholder="e.g. rahul_bill" className="h-11 font-mono" value={staffUserIdInput} onChange={(e) => setStaffUserIdInput(e.target.value)} />
                   </div>
-                )}
+                  <div className="space-y-1">
+                    <Label htmlFor="staffPwd" className="text-xs text-slate-600">Password *</Label>
+                    <Input id="staffPwd" type="password" placeholder="••••••••" className="h-11" value={staffPasswordInput} onChange={(e) => setStaffPasswordInput(e.target.value)} />
+                  </div>
+                  <Button type="submit" className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Login using User ID</Button>
+                </form>
+              )}
 
-                {/* Password Mode */}
-                {emailLoginMode === 'password' && (
-                  <form onSubmit={handleEmailLogin} className="space-y-3">
-                    <div className="space-y-1">
-                      <Label htmlFor="emailInput" className="text-xs text-sand-300">Email Address</Label>
-                      <Input id="emailInput" type="email" required placeholder="name@company.com" className="bg-sand-950 border-sand-800 text-white h-11" value={emailInput} onChange={(e) => setEmailInput(e.target.value)} />
-                    </div>
-                    <div className="space-y-1 relative">
-                      <Label htmlFor="passInput" className="text-xs text-sand-300">Password</Label>
-                      <Input id="passInput" type={showPassword ? "text" : "password"} required placeholder="••••••••" className="bg-sand-950 border-sand-800 text-white h-11 pr-10" value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} />
-                      <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-7 text-sand-400 hover:text-white transition-colors">
-                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                    <Button type="submit" className="w-full h-11 bg-primary text-white hover:bg-primary/95">Log In / Create Account</Button>
-                  </form>
-                )}
-              </div>
-            )}
+              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer pt-1">
+                <input type="checkbox" checked={rememberDevice} onChange={(e) => setRememberDevice(e.target.checked)} className="accent-emerald-600" />
+                Remember me on this device
+              </label>
+            </div>
 
-          </div>
+            <div className="flex items-center gap-2 text-xs text-slate-400">
+              <div className="flex-1 border-t border-slate-200" /> OR <div className="flex-1 border-t border-slate-200" />
+            </div>
 
-
-          <p className="text-[10px] text-center text-muted-foreground mt-4 leading-relaxed">
-            By authenticating, you agree to our terms. All sessions require a verified login and maintain a secure cloud ledger bridge.
-          </p>
-
-          <div className="pt-2 border-t border-sand-800">
             <Button
-              variant="ghost"
-              onClick={() => {
+              variant="outline"
+              onClick={async () => {
                 const profile: UserProfile = {
-                  id: 'guest_' + Math.random().toString(36).substring(2, 9),
-                  name: "Offline User",
+                  id: 'guest_local',
+                  name: "Business Owner (Local)",
                   authMethod: 'guest',
                   createdAt: Date.now()
                 };
+                setActiveStaff(null);
                 setUser(profile);
+                await loadLocalStorageData('guest_local');
                 setShowLogin(false);
                 setIsLoaded(true);
-                localStorage.setItem("rupee_ledger_user", JSON.stringify(profile));
+                if (rememberDevice) localStorage.setItem("rupee_ledger_user", JSON.stringify(profile));
               }}
-              className="w-full text-sand-400 hover:text-white hover:bg-sand-800 text-xs h-10"
+              className="w-full border-blue-600 text-blue-700 hover:bg-blue-50 font-semibold h-10 text-xs"
             >
-              Continue Offline (Guest Mode)
+              Open Instant Workspace (Offline / Free Plan)
             </Button>
+
+            <div className="text-center pt-1">
+              <button type="button" onClick={() => setShowLanding(true)} className="text-xs text-slate-500 hover:text-emerald-700">
+                ← Back to RupeeLedger Home &amp; All 62+ Features
+              </button>
+            </div>
           </div>
+          <p className="text-[11px] text-slate-400 mt-4">Copyright © {new Date().getFullYear()} RupeeLedger GST Pro. All rights reserved.</p>
         </div>
       </div>
 
@@ -3715,142 +3927,38 @@ export default function RupeeLedger() {
       <CommandPalette open={isCommandOpen} onOpenChange={setIsCommandOpen} items={paletteItems} />
       <MobileTabBar active={activeTab} onChange={setActiveTab} onSearch={() => setIsCommandOpen(true)} />
 
-      {/* Phone top bar */}
-      <header className="md:hidden sticky top-0 z-30 chrome-glass border-b" style={{ paddingTop: "env(safe-area-inset-top)" }}>
-        <div className="flex items-center justify-between gap-3 px-4 h-14">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img src="/logo-96.png" alt="" className="h-8 w-8 rounded-lg object-cover" />
-            <div className="min-w-0">
-              <p className="font-headline font-semibold leading-tight truncate">{businessProfile.companyName || "RupeeLedger"}</p>
-              {user && (
-                <p className="text-[11px] text-muted-foreground leading-none truncate">
-                  {user.authMethod === "guest" ? "Saved on this phone" : "Synced to cloud"}
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setIsDailyReportOpen(true)} aria-label="Daily report">
-              <CalendarDays className="h-[18px] w-[18px]" />
-            </Button>
-            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={theme.toggle} aria-label={theme.resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
-              {theme.resolved === "dark" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
-            </Button>
-            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setActiveTab("settings")} aria-label="Settings">
-              <SettingsIcon className="h-[18px] w-[18px]" />
-            </Button>
-          </div>
-        </div>
-      </header>
+      {/* GoGSTBill-style Emerald Top Header Bar + 9-Tab Horizontal Navigation Bar */}
+      <GoGstHeaderNav
+        activeTab={activeTab}
+        onNavigate={(t) => setActiveTab(t as AppTab)}
+        onQuickCreateDoc={triggerQuickCreateDoc}
+        onOpenCommand={() => setIsCommandOpen(true)}
+        onOpenDailyReport={() => setIsDailyReportOpen(true)}
+        businessProfile={businessProfile}
+        user={user}
+        activeStaff={activeStaff}
+        financialYear={suiteState.suiteSettings.financialYear}
+        onChangeFY={(fy) =>
+          updateSuite((prev) => ({
+            ...prev,
+            suiteSettings: { ...prev.suiteSettings, financialYear: fy },
+          }))
+        }
+        branchSelect={branchSelect}
+        themeResolved={theme.resolved}
+        onToggleTheme={theme.toggle}
+        onLogout={handleLogout}
+        lowStockCount={inventory.filter((i) => i.currentStock <= (suiteState.productMeta[i.id]?.lowStockAlert ?? 5)).length}
+        overdueCount={suiteState.documents.filter((d) => d.status !== "cancelled" && d.status !== "draft" && d.total - d.paidAmount > 0.01).length}
+        recentLogs={suiteState.activityLogs}
+        driveCount={suiteState.goDriveFiles.length}
+        planName={subscription.plan || "Free Plan"}
+      />
 
       <div className="flex flex-1">
-        {/* Sidebar */}
-        <aside className="hidden md:flex flex-col w-[264px] shrink-0 sticky top-0 h-screen p-3">
-          <div className="flex flex-col flex-1 rounded-2xl bg-card elev-2 p-4 overflow-y-auto">
-            <div className="flex items-center gap-3 px-1 pb-6">
-              <img src="/logo-96.png" alt="" className="h-9 w-9 rounded-xl object-cover" />
-              <div className="min-w-0">
-                <p className="font-headline text-lg font-semibold leading-tight">RupeeLedger</p>
-                <p className="text-xs text-muted-foreground truncate">{businessProfile.companyName || "Your business"}</p>
-              </div>
-            </div>
-
-
-            <nav aria-label="Main" className="space-y-5">
-              {NAV_GROUPS.map((group) => (
-                <div key={group.label}>
-                  <p className="px-3 mb-1.5 text-xs font-medium text-muted-foreground">{group.label}</p>
-                  <ul className="space-y-0.5">
-                    {group.items.map((item) => {
-                      const on = item.tab ? activeTab === item.tab : false;
-                      const Icon = item.icon;
-                      return (
-                        <li key={item.label}>
-                          <button
-                            type="button"
-                            onClick={() => (item.tab ? setActiveTab(item.tab) : setIsDailyReportOpen(true))}
-                            aria-current={on ? "page" : undefined}
-                            className={cn(
-                              "relative w-full flex items-center gap-3 h-9 px-3 rounded-lg text-sm transition-colors duration-fast",
-                              on
-                                ? "bg-brand-50 text-brand-800 font-semibold dark:bg-brand-950/70 dark:text-brand-100"
-                                : "text-foreground/75 hover:bg-surface-2 hover:text-foreground",
-                            )}
-                          >
-                            {on && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-teal-500" aria-hidden />}
-                            <Icon className="h-4 w-4 shrink-0" />
-                            {item.label}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
-            </nav>
-
-            <div className="mt-auto pt-5 space-y-3">
-              {user && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button type="button" className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-surface-2 transition-colors duration-fast text-left">
-                      <img
-                        src={user.avatarUrl || "/logo-96.png"}
-                        alt=""
-                        className="h-8 w-8 rounded-full bg-muted object-cover"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold truncate">{user.name}</p>
-                        <p className="text-xs text-muted-foreground truncate flex items-center gap-1.5">
-                          <span className={cn("h-1.5 w-1.5 rounded-full", user.authMethod === "guest" ? "bg-teal-500" : "bg-credit")} aria-hidden />
-                          {user.authMethod === "guest" ? "Saved on this device" : "Synced to cloud"}
-                        </p>
-                      </div>
-                      <MoreVertical className="h-4 w-4 text-muted-foreground" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" side="top" className="w-56">
-                    <DropdownMenuItem onClick={theme.toggle} className="cursor-pointer">
-                      {theme.resolved === "dark" ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
-                      {theme.resolved === "dark" ? "Light theme" : "Dark theme"}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setActiveTab("settings")} className="cursor-pointer">
-                      <SettingsIcon className="mr-2 h-4 w-4" /> Settings
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={handleLogout} className="text-destructive cursor-pointer">
-                      <LogOut className="mr-2 h-4 w-4" /> Sign out
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </div>
-          </div>
-        </aside>
-
         <main className="flex-1 min-w-0 relative pb-tabbar">
-          {/* Desktop top bar */}
-          <div className="hidden md:block sticky top-0 z-20 chrome-glass">
-            <div className="flex items-center justify-between gap-4 px-8 h-16">
-              <h1 className="sr-only">{TAB_TITLES[activeTab]}</h1>
-              <button
-                type="button"
-                onClick={() => setIsCommandOpen(true)}
-                className="flex items-center gap-2.5 h-10 w-full max-w-md px-3.5 rounded-xl bg-card elev-1 text-sm text-muted-foreground hover:text-foreground transition-colors duration-fast"
-              >
-                <Search className="h-4 w-4" />
-                <span className="flex-1 text-left">Find a ledger, screen or action</span>
-                <kbd className="text-2xs border rounded px-1.5 py-px bg-surface-2">Ctrl K</kbd>
-              </button>
-              <div className="flex items-center gap-2">
-                <Button variant="ghost" size="icon" onClick={theme.toggle} aria-label={theme.resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
-                  {theme.resolved === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                </Button>
-                {branchSelect}
-              </div>
-            </div>
-          </div>
-
-          <div className="px-4 py-5 md:px-8 md:py-6">
+          <h1 className="sr-only">{TAB_TITLES[activeTab]}</h1>
+          <div className="px-4 py-5 md:px-8 md:py-6 max-w-[1480px] mx-auto">
           <div className="md:hidden mb-5">{branchSelect}</div>
 
           {activeTab === "dashboard" && (
@@ -3869,6 +3977,23 @@ export default function RupeeLedger() {
                   </Button>
                 </div>
               </div>
+
+              <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+                <GoGstDashboard
+                  documents={suiteState.documents}
+                  invoices={invoices}
+                  expenses={expenses}
+                  incomes={suiteState.incomes}
+                  clients={clients}
+                  inventory={inventory}
+                  productMeta={suiteState.productMeta}
+                  receipts={receipts}
+                  loginLogs={suiteState.loginLogs}
+                  financialYear={suiteState.suiteSettings.financialYear}
+                  onNavigateModule={(t) => setActiveTab(t as AppTab)}
+                  onQuickCreateDoc={triggerQuickCreateDoc}
+                />
+              </Suspense></ErrorBoundary>
 
               <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
                 <section className="khata-cover rounded-2xl pl-10 pr-6 py-6 lg:col-span-2 flex flex-col" aria-label="Net position">
@@ -4416,6 +4541,292 @@ export default function RupeeLedger() {
                 </Card>
               </div>
             </div>
+          )}
+
+          {activeTab === "gst_sales" && (
+            <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+              <DocumentWorkspace
+                mode="sale"
+                documents={suiteState.documents}
+                onSaveDocument={(doc) =>
+                  updateSuite((prev) => ({
+                    ...prev,
+                    documents: prev.documents.some((d) => d.id === doc.id)
+                      ? prev.documents.map((d) => (d.id === doc.id ? doc : d))
+                      : [doc, ...prev.documents],
+                  }))
+                }
+                onDeleteDocument={(docId) =>
+                  updateSuite((prev) => ({ ...prev, documents: prev.documents.filter((d) => d.id !== docId) }))
+                }
+                clients={clients}
+                setClients={setClients}
+                partyMeta={suiteState.partyMeta}
+                inventory={inventory}
+                setInventory={setInventory}
+                productMeta={suiteState.productMeta}
+                businessProfile={businessProfile}
+                suiteSettings={suiteState.suiteSettings}
+                invoices={invoices}
+                setInvoices={setInvoices}
+                canAdd={hasStaffPermission(activeStaff, "sale", "add")}
+                canEdit={hasStaffPermission(activeStaff, "sale", "edit")}
+                canDelete={hasStaffPermission(activeStaff, "sale", "remove")}
+                quickCreateRequest={quickCreateRequest}
+                onLogActivity={(a, t, d) => logActivity(a, t, d, "Sale Docs")}
+              />
+            </Suspense></ErrorBoundary>
+          )}
+
+          {activeTab === "gst_purchase" && (
+            <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+              <DocumentWorkspace
+                mode="purchase"
+                documents={suiteState.documents}
+                onSaveDocument={(doc) =>
+                  updateSuite((prev) => ({
+                    ...prev,
+                    documents: prev.documents.some((d) => d.id === doc.id)
+                      ? prev.documents.map((d) => (d.id === doc.id ? doc : d))
+                      : [doc, ...prev.documents],
+                  }))
+                }
+                onDeleteDocument={(docId) =>
+                  updateSuite((prev) => ({ ...prev, documents: prev.documents.filter((d) => d.id !== docId) }))
+                }
+                clients={clients}
+                setClients={setClients}
+                partyMeta={suiteState.partyMeta}
+                inventory={inventory}
+                setInventory={setInventory}
+                productMeta={suiteState.productMeta}
+                businessProfile={businessProfile}
+                suiteSettings={suiteState.suiteSettings}
+                invoices={invoices}
+                setInvoices={setInvoices}
+                canAdd={hasStaffPermission(activeStaff, "purchase", "add")}
+                canEdit={hasStaffPermission(activeStaff, "purchase", "edit")}
+                canDelete={hasStaffPermission(activeStaff, "purchase", "remove")}
+                quickCreateRequest={quickCreateRequest}
+                onLogActivity={(a, t, d) => logActivity(a, t, d, "Purchase Docs")}
+              />
+            </Suspense></ErrorBoundary>
+          )}
+
+          {activeTab === "gst_other" && (
+            <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+              <DocumentWorkspace
+                mode="other"
+                documents={suiteState.documents}
+                onSaveDocument={(doc) =>
+                  updateSuite((prev) => ({
+                    ...prev,
+                    documents: prev.documents.some((d) => d.id === doc.id)
+                      ? prev.documents.map((d) => (d.id === doc.id ? doc : d))
+                      : [doc, ...prev.documents],
+                  }))
+                }
+                onDeleteDocument={(docId) =>
+                  updateSuite((prev) => ({ ...prev, documents: prev.documents.filter((d) => d.id !== docId) }))
+                }
+                clients={clients}
+                setClients={setClients}
+                partyMeta={suiteState.partyMeta}
+                inventory={inventory}
+                setInventory={setInventory}
+                productMeta={suiteState.productMeta}
+                businessProfile={businessProfile}
+                suiteSettings={suiteState.suiteSettings}
+                invoices={invoices}
+                setInvoices={setInvoices}
+                canAdd={hasStaffPermission(activeStaff, "sale", "add")}
+                canEdit={hasStaffPermission(activeStaff, "sale", "edit")}
+                canDelete={hasStaffPermission(activeStaff, "sale", "remove")}
+                quickCreateRequest={quickCreateRequest}
+                onLogActivity={(a, t, d) => logActivity(a, t, d, "Other Docs")}
+              />
+            </Suspense></ErrorBoundary>
+          )}
+
+          {activeTab === "gst_parties" && (
+            <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+              <PartiesWorkspace
+                clients={clients}
+                setClients={setClients}
+                partyMeta={suiteState.partyMeta}
+                onSavePartyMeta={(meta) =>
+                  updateSuite((prev) => ({
+                    ...prev,
+                    partyMeta: { ...prev.partyMeta, [meta.clientId]: meta },
+                  }))
+                }
+                documents={suiteState.documents}
+                suiteSettings={suiteState.suiteSettings}
+                canAdd={hasStaffPermission(activeStaff, "customer", "add")}
+                canEdit={hasStaffPermission(activeStaff, "customer", "edit")}
+                canDelete={hasStaffPermission(activeStaff, "customer", "remove")}
+                onLogActivity={(a, t, d) => logActivity(a, t, d, "Parties")}
+              />
+            </Suspense></ErrorBoundary>
+          )}
+
+          {activeTab === "gst_inventory" && (
+            <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+              <InventoryWorkspace
+                inventory={inventory}
+                setInventory={setInventory}
+                productMeta={suiteState.productMeta}
+                onSaveProductMeta={(meta) =>
+                  updateSuite((prev) => ({
+                    ...prev,
+                    productMeta: { ...prev.productMeta, [meta.inventoryId]: meta },
+                  }))
+                }
+                boms={suiteState.boms}
+                onSaveBom={(bom) =>
+                  updateSuite((prev) => ({ ...prev, boms: [bom, ...prev.boms] }))
+                }
+                onDeleteBom={(id) =>
+                  updateSuite((prev) => ({ ...prev, boms: prev.boms.filter((b) => b.id !== id) }))
+                }
+                suiteSettings={suiteState.suiteSettings}
+                canAdd={hasStaffPermission(activeStaff, "product", "add")}
+                canEdit={hasStaffPermission(activeStaff, "product", "edit")}
+                canDelete={hasStaffPermission(activeStaff, "product", "remove")}
+                onLogActivity={(a, t, d) => logActivity(a, t, d, "Inventory")}
+              />
+            </Suspense></ErrorBoundary>
+          )}
+
+          {activeTab === "gst_payments" && (
+            <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+              <PaymentsWorkspace
+                documents={suiteState.documents}
+                onUpdateDocument={(doc) =>
+                  updateSuite((prev) => ({
+                    ...prev,
+                    documents: prev.documents.map((d) => (d.id === doc.id ? doc : d)),
+                  }))
+                }
+                receipts={receipts}
+                setReceipts={setReceipts}
+                advances={suiteState.advances}
+                onSaveAdvance={(adv) =>
+                  updateSuite((prev) => ({
+                    ...prev,
+                    advances: prev.advances.some((a) => a.id === adv.id)
+                      ? prev.advances.map((a) => (a.id === adv.id ? adv : a))
+                      : [adv, ...prev.advances],
+                  }))
+                }
+                onDeleteAdvance={(id) =>
+                  updateSuite((prev) => ({ ...prev, advances: prev.advances.filter((a) => a.id !== id) }))
+                }
+                clients={clients}
+                businessProfile={businessProfile}
+                suiteSettings={suiteState.suiteSettings}
+                canAdd={hasStaffPermission(activeStaff, "payment", "add")}
+                onLogActivity={(a, t, d) => logActivity(a, t, d, "Payments")}
+              />
+            </Suspense></ErrorBoundary>
+          )}
+
+          {activeTab === "gst_reports" && (
+            <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+              <ReportsComplianceWorkspace
+                documents={suiteState.documents}
+                invoices={invoices}
+                expenses={expenses}
+                inventory={inventory}
+                productMeta={suiteState.productMeta}
+                businessProfile={businessProfile}
+                financialYear={suiteState.suiteSettings.financialYear}
+                onLogActivity={(a, t, d) => logActivity(a, t, d, "Reports")}
+              />
+            </Suspense></ErrorBoundary>
+          )}
+
+          {activeTab === "gst_tools" && (
+            <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+              <FreeGstTools
+                onCreatePartyFromGstin={(p) => {
+                  const id = crypto.randomUUID();
+                  const newParty: Client = {
+                    id,
+                    name: p.name || 'New Party',
+                    gstin: (p.gstin || '').toUpperCase(),
+                    address: p.address || '',
+                    phone: '',
+                    type: p.type || 'client',
+                    createdAt: Date.now(),
+                  };
+                  setClients([...clients, newParty]);
+                  const check = validateGSTIN(newParty.gstin);
+                  updateSuite((prev) => ({
+                    ...prev,
+                    partyMeta: {
+                      ...prev.partyMeta,
+                      [id]: {
+                        clientId: id,
+                        stateCode: check.valid ? check.stateCode : undefined,
+                        stateName: check.valid ? check.stateName : undefined,
+                        pan: check.valid ? check.pan : undefined,
+                      },
+                    },
+                  }));
+                  logActivity('Create', newParty.name, `Added via 1-Click GSTIN Lookup (${newParty.gstin})`, 'GST Tools');
+                  toast({ title: 'Party Added', description: `${newParty.name} added to Customers & Vendors.` });
+                }}
+              />
+            </Suspense></ErrorBoundary>
+          )}
+
+          {activeTab === "gst_letters" && (
+            <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+              <BusinessLettersAndDrive
+                goDriveFiles={suiteState.goDriveFiles}
+                onAddDriveFile={(f) =>
+                  updateSuite((prev) => ({ ...prev, goDriveFiles: [f, ...prev.goDriveFiles] }))
+                }
+                onDeleteDriveFile={(id) =>
+                  updateSuite((prev) => ({ ...prev, goDriveFiles: prev.goDriveFiles.filter((f) => f.id !== id) }))
+                }
+                incomes={suiteState.incomes}
+                onAddIncome={(inc) =>
+                  updateSuite((prev) => ({ ...prev, incomes: [inc, ...prev.incomes] }))
+                }
+                onDeleteIncome={(id) =>
+                  updateSuite((prev) => ({ ...prev, incomes: prev.incomes.filter((i) => i.id !== id) }))
+                }
+                businessProfile={businessProfile}
+              />
+            </Suspense></ErrorBoundary>
+          )}
+
+          {activeTab === "gst_team" && (
+            <ErrorBoundary><Suspense fallback={<ModuleLoading />}>
+              <TeamAndAuditWorkspace
+                staffAccounts={suiteState.staffAccounts}
+                onSaveStaff={(s) =>
+                  updateSuite((prev) => ({
+                    ...prev,
+                    staffAccounts: prev.staffAccounts.some((x) => x.id === s.id)
+                      ? prev.staffAccounts.map((x) => (x.id === s.id ? s : x))
+                      : [s, ...prev.staffAccounts],
+                  }))
+                }
+                onDeleteStaff={(id) =>
+                  updateSuite((prev) => ({ ...prev, staffAccounts: prev.staffAccounts.filter((x) => x.id !== id) }))
+                }
+                activityLogs={suiteState.activityLogs}
+                loginLogs={suiteState.loginLogs}
+                suiteSettings={suiteState.suiteSettings}
+                onUpdateSuiteSettings={(next) =>
+                  updateSuite((prev) => ({ ...prev, suiteSettings: next }))
+                }
+                onLogActivity={(a, t, d) => logActivity(a, t, d, "Team & Config")}
+              />
+            </Suspense></ErrorBoundary>
           )}
 
           {activeTab === "expenses" && (

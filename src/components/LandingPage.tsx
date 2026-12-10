@@ -1,288 +1,277 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Button } from './ui/button';
-import { 
-  Zap, 
-  CheckCircle2, 
-  BookOpen, 
-  FileText, 
-  LayoutDashboard, 
-  Shield, 
-  Globe, 
-  Smartphone,
-  Star
+import {
+  CheckCircle2, BookOpen, FileText, LayoutDashboard, Shield,
+  Star, QrCode, Users, Layers, Calculator, Sparkles, ArrowRight, PhoneCall
 } from 'lucide-react';
+import { FreeGstTools } from './gst/FreeGstTools';
 
 interface LandingPageProps {
   onLoginClick: () => void;
 }
 
+const FEATURE_CATEGORIES = [
+  {
+    title: 'Billing & 15+ Templates',
+    icon: FileText,
+    items: ['GST & Non-GST Invoices', '15+ A4, A5 & Thermal POS Templates', 'UPI QR Code on Invoices', 'Export & SEZ Zero-Rated Invoices', 'Convert Quotation -> Invoice in 1 Click', 'AI Purchase Bill Import'],
+  },
+  {
+    title: 'GST Compliance',
+    icon: QrCode,
+    items: ['1-Click E-Invoice (IRN & QR)', '1-Click E-Way Bill + NIC JSON', 'GSTR-1, GSTR-2B & GSTR-3B Reports', 'HSN/SAC Code Validation', '1-Click GSTIN Auto-Fill', 'Audit Trail & Digital Signature'],
+  },
+  {
+    title: 'Documents & Letters',
+    icon: BookOpen,
+    items: ['Quotations & Proforma Invoices', 'Delivery Challan & Job Work', 'Sales Orders & Purchase Orders', 'Credit & Debit Notes', 'Packing Lists & Shipping Labels', 'Printable Business Letters'],
+  },
+  {
+    title: 'Inventory, Batch & BOM',
+    icon: Layers,
+    items: ['Real-Time Stock & Low Stock Alerts', 'Batch, Expiry, Size & Color Tracking', 'Serial Number & Warranty Tracking', 'Bill of Materials (BOM) Assembly', 'Tiered Price Lists (Retail/Wholesale)', 'Barcode & SKU Label Printing'],
+  },
+  {
+    title: 'Payments, Khata & Banking',
+    icon: LayoutDashboard,
+    items: ['Multi-Ledger Cash & Bank Khata', 'Inward & Outward Payment Receipts', 'Advance Payment Adjustment', 'WhatsApp & Email Payment Reminders', 'CTS-2010 Cheque Printing', 'Tally XML & Excel Export'],
+  },
+  {
+    title: 'Team, Roles & Go Drive',
+    icon: Users,
+    items: ['Up to 10 Staff Accounts', 'View/Add/Edit/Remove Permission Matrix', 'Working Hours Time-Based Access', 'Activity Logs & Login Device Logs', 'Go Drive Document Vault', 'Multi-Branch Cloud Sync & Backup'],
+  },
+];
+
 export function LandingPage({ onLoginClick }: LandingPageProps) {
+  const [showTools, setShowTools] = useState(false);
+
   return (
     <div className="min-h-screen bg-[#fafbfc] font-sans text-sand-900">
-      {/* Navbar */}
-      <nav className="flex items-center justify-between p-6 max-w-6xl mx-auto">
-        <div className="flex items-center gap-2">
-          <div className="h-10 w-10 bg-primary rounded-xl flex items-center justify-center shadow-lg">
-            <span className="text-xl font-extrabold text-white">₹</span>
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-sand-200">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 max-w-7xl mx-auto">
+          <div className="flex items-center gap-2.5">
+            <div className="h-10 w-10 bg-emerald-600 rounded-xl flex items-center justify-center shadow-md">
+              <span className="text-xl font-extrabold text-white">₹</span>
+            </div>
+            <div>
+              <span className="text-xl font-extrabold tracking-tight text-[#1a2b3b]">RupeeLedger</span>
+              <span className="ml-2 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                GST Bill Pro
+              </span>
+            </div>
           </div>
-          <span className="text-xl font-bold tracking-tight text-[#1a2b3b]">RupeeLedger</span>
-        </div>
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" onClick={onLoginClick} className="text-[#1a2b3b] font-medium hidden sm:flex">
-            Sign In
-          </Button>
-          <Button onClick={onLoginClick} className="bg-primary hover:bg-primary/80 text-white font-medium px-6">
-            Get Started
-          </Button>
-        </div>
-      </nav>
 
-      {/* Hero Section */}
-      <section className="pt-20 pb-24 px-4 text-center max-w-4xl mx-auto">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-medium mb-8">
-          <Zap className="h-4 w-4" />
-          <span>Built for Indian Businesses</span>
-        </div>
-        
-        <h1 className="text-5xl md:text-6xl font-extrabold text-[#1a2b3b] leading-tight mb-6 tracking-tight">
-          Professional Petty Cash <br className="hidden md:block" />
-          <span className="text-primary">Management Made Simple</span>
-        </h1>
-        
-        <p className="text-lg md:text-xl text-sand-600 mb-10 max-w-2xl mx-auto leading-relaxed">
-          Track expenses, generate GST invoices, manage multiple ledgers, and gain
-          financial insights. Everything your business needs in one beautiful platform.
-        </p>
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-sand-600">
+            <a href="#features" className="hover:text-emerald-700">Features</a>
+            <a href="#gst-tools" onClick={() => setShowTools(true)} className="hover:text-emerald-700">Free GST Tools</a>
+            <a href="#pricing" className="hover:text-emerald-700">Pricing</a>
+            <a href="#formats" className="hover:text-emerald-700">Document Formats</a>
+          </nav>
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-10">
-          <Button onClick={onLoginClick} size="lg" className="bg-primary hover:bg-primary/80 text-white px-8 h-14 rounded-lg font-semibold text-lg w-full sm:w-auto">
-            Start Free Trial &rarr;
-          </Button>
-          <Button onClick={onLoginClick} variant="secondary" size="lg" className="bg-sand-100 hover:bg-sand-200 text-sand-700 px-8 h-14 rounded-lg font-semibold text-lg w-full sm:w-auto">
-            Request Demo
-          </Button>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-sm text-sand-500 font-medium">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-primary" />
-            <span>No credit card required</span>
+          <div className="flex items-center gap-2.5">
+            <Button variant="outline" onClick={onLoginClick} className="border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-semibold">
+              Login
+            </Button>
+            <Button onClick={onLoginClick} className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-5">
+              Start Free
+            </Button>
           </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-primary" />
-            <span>Free forever plan</span>
+        </div>
+      </header>
+
+      {/* Hero Banner */}
+      <section className="bg-gradient-to-br from-[#047857] via-[#059669] to-[#1B3A5F] text-white py-20 px-4">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+          <div>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold mb-6">
+              <Shield className="h-3.5 w-3.5" />
+              <span>ISO-Grade Security · Built for Indian MSMEs &amp; CA Practices</span>
+            </div>
+            <h1 className="text-4xl md:text-5xl font-extrabold leading-tight tracking-tight mb-5">
+              Complete GST Billing, Inventory, Khata &amp; E-Invoicing Software
+            </h1>
+            <p className="text-base md:text-lg text-emerald-50/90 mb-8 leading-relaxed">
+              Create GST invoices, E-Way bills, E-Invoices (IRN + QR), quotations, purchase bills, manage batch/serial stock, staff permissions, and cash ledgers — online &amp; offline.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 mb-6">
+              <Button onClick={onLoginClick} size="lg" className="bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold h-12 px-7">
+                CREATE YOUR FREE ACCOUNT <ArrowRight className="h-4 w-4 ml-2" />
+              </Button>
+              <Button
+                onClick={() => {
+                  setShowTools(true);
+                  document.getElementById('gst-tools')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                variant="secondary"
+                size="lg"
+                className="bg-white/15 hover:bg-white/25 text-white border border-white/20 h-12 px-6"
+              >
+                <Calculator className="h-4 w-4 mr-2" /> Try Free GST Tools
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-5 text-xs text-emerald-100 font-medium">
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-amber-300" /> Lifetime Free Plan</span>
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-amber-300" /> 15+ Invoice Templates</span>
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4 text-amber-300" /> WhatsApp &amp; UPI QR Ready</span>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-primary" />
-            <span>Setup in 2 minutes</span>
+
+          <div className="rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-white/15 pb-3">
+              <span className="font-bold text-sm">Live Business Workspace Preview</span>
+              <span className="text-xs px-2 py-0.5 rounded bg-emerald-400/20 text-emerald-100">F.Y. 2026-27</span>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-xl bg-white/10">
+                <div className="text-xs text-emerald-100">Monthly Sales</div>
+                <div className="text-xl font-mono font-bold mt-1">₹14,82,500</div>
+                <div className="text-[11px] text-emerald-200 mt-0.5">+18.4% vs last month</div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-white/10">
+                <div className="text-xs text-emerald-100">GST ITC Eligible</div>
+                <div className="text-xl font-mono font-bold mt-1">₹1,42,300</div>
+                <div className="text-[11px] text-amber-200 mt-0.5">GSTR-2B Reconciled</div>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="p-2.5 rounded-lg bg-white/10"><QrCode className="h-4 w-4 mx-auto mb-1 text-amber-300" />1-Click IRN</div>
+              <div className="p-2.5 rounded-lg bg-white/10"><FileText className="h-4 w-4 mx-auto mb-1 text-emerald-300" />E-Way Bill</div>
+              <div className="p-2.5 rounded-lg bg-white/10"><Sparkles className="h-4 w-4 mx-auto mb-1 text-sky-300" />AI Bill Import</div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Trusted By Section */}
-      <section className="bg-white py-12 border-y border-sand-100">
-        <div className="max-w-6xl mx-auto px-4 text-center">
-          <p className="text-xs font-bold text-sand-400 uppercase tracking-widest mb-6">
-            Trusted by 2,000+ Indian Businesses
+      {/* Capabilities Grid */}
+      <section id="features" className="py-20 px-4 max-w-7xl mx-auto">
+        <div className="text-center mb-14">
+          <h2 className="text-3xl md:text-4xl font-extrabold text-[#1a2b3b] mb-3">
+            All-in-One GST Billing, Accounting &amp; Inventory Suite
+          </h2>
+          <p className="text-sand-600 max-w-2xl mx-auto">
+            Every workflow from quotation to GST return filing, barcode billing, staff permission matrices, and cheque printing in one platform.
           </p>
-          <div className="flex flex-wrap justify-center gap-8 md:gap-16 text-sand-300 font-bold text-xl md:text-2xl">
-            <span>Manufacturing</span>
-            <span>Retail</span>
-            <span>Services</span>
-            <span>Trading</span>
-            <span>Construction</span>
-          </div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section className="py-24 px-4 max-w-6xl mx-auto">
-        <div className="text-center mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold text-[#1a2b3b] mb-4">Everything You Need</h2>
-          <p className="text-sand-500 text-lg">Powerful features designed specifically for Indian small and medium businesses.</p>
         </div>
 
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {[
-            {
-              title: 'Multi-Ledger System',
-              desc: 'Manage petty cash, weekly expenses, and unlimited custom ledgers in one place.',
-              icon: BookOpen
-            },
-            {
-              title: 'GST Invoice Generator',
-              desc: 'Create professional GST-compliant invoices with auto-calculations and print support.',
-              icon: FileText
-            },
-            {
-              title: 'Smart Dashboard',
-              desc: 'Visual charts, category breakdowns, and real-time financial insights at a glance.',
-              icon: LayoutDashboard
-            },
-            {
-              title: 'Bank-Grade Security',
-              desc: 'Row-level security, encrypted data, role-based access, and complete audit trails.',
-              icon: Shield
-            },
-            {
-              title: 'Built for India',
-              desc: 'INR formatting, GST support, Indian date formats, and UPI payment tracking.',
-              icon: Globe
-            },
-            {
-              title: 'Mobile Ready',
-              desc: 'Fully responsive design works perfectly on phones, tablets, and desktops.',
-              icon: Smartphone
-            }
-          ].map((feature, i) => (
-            <div key={i} className="bg-white p-8 rounded-2xl border border-sand-100 shadow-sm hover:shadow-md transition-shadow">
-              <div className="h-12 w-12 bg-primary/10 rounded-xl flex items-center justify-center mb-6">
-                <feature.icon className="h-6 w-6 text-primary" />
+          {FEATURE_CATEGORIES.map((cat) => {
+            const Icon = cat.icon;
+            return (
+              <div key={cat.title} className="bg-white p-6 rounded-2xl border border-sand-200 shadow-sm hover:shadow-md transition">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <h3 className="text-lg font-bold text-[#1a2b3b]">{cat.title}</h3>
+                </div>
+                <ul className="space-y-2 text-sm text-sand-600">
+                  {cat.items.map((item) => (
+                    <li key={item} className="flex items-start gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <h3 className="text-xl font-bold text-[#1a2b3b] mb-3">{feature.title}</h3>
-              <p className="text-sand-500 leading-relaxed text-sm">{feature.desc}</p>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Interactive Free GST Tools right on Landing Page */}
+      <section id="gst-tools" className="py-16 px-4 bg-white border-y border-sand-200">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+            <div>
+              <h2 className="text-2xl md:text-3xl font-bold text-[#1a2b3b]">Free GST Tools</h2>
+              <p className="text-sand-600 text-sm">Use our GST Calculator, GSTIN Validator, and HSN/SAC Finder right here without signing up.</p>
             </div>
-          ))}
+            <Button variant="outline" onClick={() => setShowTools(!showTools)}>
+              {showTools ? 'Hide Tools' : 'Open Free GST Tools'}
+            </Button>
+          </div>
+          {showTools && <FreeGstTools />}
         </div>
       </section>
 
       {/* Pricing Section */}
-      <section className="py-24 px-4 bg-white border-t border-sand-100">
-        <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold text-[#1a2b3b] mb-4">Simple, Transparent Pricing</h2>
-            <p className="text-sand-500 text-lg">Start free and scale as your business grows.</p>
+      <section id="pricing" className="py-20 px-4 max-w-5xl mx-auto">
+        <div className="text-center mb-12">
+          <h2 className="text-3xl font-extrabold text-[#1a2b3b] mb-3">Simple, Transparent Pricing</h2>
+          <p className="text-sand-600">Start free forever or unlock all Pro capabilities with an Annual Pro key.</p>
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-8">
+          <div className="p-8 rounded-2xl border border-sand-200 bg-white flex flex-col">
+            <h3 className="text-xl font-bold">Lifetime Free</h3>
+            <div className="text-4xl font-extrabold my-4">₹0 <span className="text-sm font-normal text-sand-500">/ forever</span></div>
+            <ul className="space-y-2.5 text-sm text-sand-600 mb-8 flex-1">
+              <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Sales &amp; Purchase Invoices (up to 3,000 docs/yr)</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Customer, Vendor &amp; Inventory Management</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Payment Receipts, Ledgers &amp; WhatsApp Share</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Offline + Multi-Device Browser Storage</li>
+            </ul>
+            <Button onClick={onLoginClick} variant="outline" className="w-full h-11 font-semibold">Start Free Now</Button>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-            {/* Free Tier */}
-            <div className="bg-white p-8 rounded-3xl border border-sand-200 shadow-sm flex flex-col">
-              <h3 className="text-xl font-bold text-[#1a2b3b] mb-4">Free</h3>
-              <div className="mb-6 flex items-baseline gap-1">
-                <span className="text-4xl font-extrabold text-[#1a2b3b]">₹0</span>
-                <span className="text-sand-500">/month</span>
-              </div>
-              <ul className="space-y-4 mb-8 flex-1 text-sm text-sand-600">
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> 1 User</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> 1 Ledger</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> 50 Transactions/month</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Basic Reports</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Email Support</li>
-              </ul>
-              <Button onClick={onLoginClick} variant="outline" className="w-full h-12 rounded-xl font-bold text-[#1a2b3b] border-sand-200 hover:bg-sand-50">
-                Start Free
-              </Button>
-            </div>
-
-            {/* Business Tier */}
-            <div className="bg-white p-8 rounded-3xl border-2 border-primary shadow-xl relative flex flex-col transform md:-translate-y-4">
-              <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-primary text-white px-4 py-1 rounded-full text-xs font-bold tracking-wider uppercase">
-                Most Popular
-              </div>
-              <h3 className="text-xl font-bold text-[#1a2b3b] mb-4">Monthly</h3>
-              <div className="mb-6 flex items-baseline gap-1">
-                <span className="text-4xl font-extrabold text-[#1a2b3b]">₹199</span>
-                <span className="text-sand-500">/month</span>
-              </div>
-              <ul className="space-y-4 mb-8 flex-1 text-sm text-sand-600">
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> 5 Users</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Unlimited Ledgers</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Unlimited Transactions</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> GST Invoices</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Receipt Upload</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Advanced Reports</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Priority Support</li>
-              </ul>
-              <Button onClick={onLoginClick} className="w-full h-12 rounded-xl font-bold text-white bg-primary hover:bg-primary/80">
-                Start Trial
-              </Button>
-            </div>
-
-            {/* Enterprise Tier */}
-            <div className="bg-white p-8 rounded-3xl border border-sand-200 shadow-sm flex flex-col">
-              <h3 className="text-xl font-bold text-[#1a2b3b] mb-4">Yearly</h3>
-              <div className="mb-6 flex items-baseline gap-1">
-                <span className="text-4xl font-extrabold text-[#1a2b3b]">₹1,999</span>
-                <span className="text-sand-500">/year</span>
-              </div>
-              <ul className="space-y-4 mb-8 flex-1 text-sm text-sand-600">
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Unlimited Users</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Everything in Monthly</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Multi-Branch Support</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> API Access</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> WhatsApp Integration</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Custom Branding</li>
-                <li className="flex items-center gap-3"><CheckCircle2 className="h-5 w-5 text-primary" /> Dedicated Account Manager</li>
-              </ul>
-              <Button onClick={onLoginClick} variant="outline" className="w-full h-12 rounded-xl font-bold text-[#1a2b3b] border-sand-200 hover:bg-sand-50">
-                Start Trial
-              </Button>
-            </div>
+          <div className="p-8 rounded-2xl border-2 border-emerald-600 bg-white shadow-lg flex flex-col relative">
+            <span className="absolute -top-3 right-6 bg-amber-400 text-slate-950 text-xs font-extrabold px-3 py-1 rounded-full flex items-center gap-1">
+              <Star className="h-3 w-3 fill-current" /> MOST POPULAR
+            </span>
+            <h3 className="text-xl font-bold text-emerald-800">Pro Business Suite</h3>
+            <div className="text-4xl font-extrabold my-4">₹1,499 <span className="text-sm font-normal text-sand-500">/ year + GST</span></div>
+            <ul className="space-y-2.5 text-sm text-sand-600 mb-8 flex-1">
+              <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> 15,000 Docs/Yr · 15+ Templates &amp; Thermal POS</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> 1-Click E-Invoice (IRN), E-Way Bill &amp; AI Import</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Batch, Serial, BOM, Price Lists &amp; Barcode Printing</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> 10 Staff Accounts, Permission Matrix &amp; Go Drive</li>
+              <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> Tally XML Export, Cheque Printing &amp; Cloud Sync</li>
+            </ul>
+            <Button onClick={onLoginClick} className="w-full h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+              Start 30-Day Free Trial
+            </Button>
           </div>
         </div>
       </section>
 
-      {/* Testimonials */}
-      <section className="py-24 px-4 max-w-6xl mx-auto">
-        <div className="text-center mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold text-[#1a2b3b] mb-4">Loved by Businesses</h2>
-          <p className="text-sand-500 text-lg">See what our customers say about RupeeLedger.</p>
-        </div>
-
-        <div className="grid md:grid-cols-3 gap-6">
-          {[
-            {
-              quote: "RupeeLedger simplified our entire petty cash management. The GST invoice feature alone saves us hours every week.",
-              name: "Rajesh Kumar",
-              role: "CA, Kumar & Associates"
-            },
-            {
-              quote: "Finally an app that understands Indian business needs. The INR formatting and GST calculations are spot-on.",
-              name: "Priya Sharma",
-              role: "Finance Manager, TechStart Pvt Ltd"
-            },
-            {
-              quote: "We moved from spreadsheets to RupeeLedger and never looked back. Multi-ledger tracking is a game changer.",
-              name: "Arjun Patel",
-              role: "Owner, Patel Retail Chain"
-            }
-          ].map((testimonial, i) => (
-            <div key={i} className="bg-white p-8 rounded-2xl border border-sand-100 shadow-sm">
-              <div className="flex gap-1 mb-4">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <Star key={star} className="h-4 w-4 fill-amber-400 text-warning" />
-                ))}
-              </div>
-              <p className="text-sand-600 mb-6 italic text-sm leading-relaxed">"{testimonial.quote}"</p>
-              <div>
-                <h4 className="font-bold text-[#1a2b3b] text-sm">{testimonial.name}</h4>
-                <p className="text-xs text-sand-500">{testimonial.role}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* CTA Footer */}
-      <section className="bg-primary py-20 px-4 text-center">
-        <h2 className="text-3xl md:text-4xl font-bold text-white mb-6">Ready to Simplify Your Finances?</h2>
-        <p className="text-[#e6f5f0] text-lg mb-10 max-w-2xl mx-auto">
-          Join thousands of Indian businesses already using RupeeLedger.
-        </p>
-        <Button onClick={onLoginClick} size="lg" className="bg-white text-primary hover:bg-sand-50 px-8 h-14 rounded-lg font-bold text-lg">
-          Start Your Free Trial &rarr;
-        </Button>
-      </section>
-      
-      {/* Small Footer */}
-      <footer className="bg-sand-900 text-sand-400 py-8 text-center text-sm">
-        <div className="flex items-center justify-center gap-2 mb-4">
-          <div className="h-6 w-6 bg-primary rounded flex items-center justify-center">
-            <span className="text-xs font-bold text-white">₹</span>
+      {/* Footer with Document Formats */}
+      <footer id="formats" className="bg-[#0f172a] text-slate-300 py-12 px-4">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-8 text-sm">
+          <div>
+            <div className="font-extrabold text-white text-lg mb-2">RupeeLedger GST Pro</div>
+            <p className="text-xs text-slate-400">
+              Complete Indian GST billing, khata ledger, inventory &amp; compliance workspace.
+            </p>
           </div>
-          <span className="font-bold text-white">RupeeLedger</span>
+          <div>
+            <div className="font-bold text-white mb-2">Document Formats</div>
+            <ul className="space-y-1 text-xs text-slate-400">
+              <li>GST Tax Invoice &amp; Thermal POS</li>
+              <li>Quotation &amp; Proforma Invoice</li>
+              <li>Delivery Challan &amp; Job Work</li>
+              <li>Export &amp; SEZ Zero-Rated Invoice</li>
+              <li>Credit &amp; Debit Notes</li>
+            </ul>
+          </div>
+          <div>
+            <div className="font-bold text-white mb-2">Free GST Utilities</div>
+            <ul className="space-y-1 text-xs text-slate-400">
+              <li>GST Inclusive / Exclusive Calculator</li>
+              <li>15-Digit GSTIN Checksum Validator</li>
+              <li>HSN &amp; SAC Rate Finder</li>
+              <li>GSTR-1 / 2B / 3B &amp; Tally Export</li>
+            </ul>
+          </div>
+          <div>
+            <div className="font-bold text-white mb-2">Support</div>
+            <p className="text-xs text-slate-400 flex items-center gap-1.5">
+              <PhoneCall className="h-3.5 w-3.5 text-emerald-400" /> +91 97913 35351 · L. Ashok Kumar, Coimbatore
+            </p>
+            <p className="text-xs text-slate-500 mt-4">© {new Date().getFullYear()} RupeeLedger. All rights reserved.</p>
+          </div>
         </div>
-        <p>&copy; {new Date().getFullYear()} RupeeLedger. All rights reserved.</p>
       </footer>
     </div>
   );
