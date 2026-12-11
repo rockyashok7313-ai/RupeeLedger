@@ -9,6 +9,7 @@ import * as AuthWhatsappOtp from '../backend/routes/auth/whatsapp-otp/route.ts';
 import * as ErpInventory from '../backend/routes/erp/inventory/route.ts';
 import * as ErpMaster from '../backend/routes/erp/master/route.ts';
 import * as ErpTransactions from '../backend/routes/erp/transactions/route.ts';
+import * as GstLookup from '../backend/routes/gst/lookup/route.ts';
 import * as Keys from '../backend/routes/keys/route.ts';
 import * as LedgerSync from '../backend/routes/ledger/sync/route.ts';
 import * as LedgerBackup from '../backend/routes/ledger/backup/route.ts';
@@ -131,6 +132,7 @@ const routes = [
   { path: '/api/erp/inventory', module: ErpInventory },
   { path: '/api/erp/master', module: ErpMaster },
   { path: '/api/erp/transactions', module: ErpTransactions },
+  { path: '/api/gst/lookup', module: GstLookup },
   { path: '/api/keys', module: Keys },
   { path: '/api/ledger/sync', module: LedgerSync },
   { path: '/api/ledger/backup', module: LedgerBackup },

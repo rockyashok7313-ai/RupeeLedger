@@ -20,7 +20,7 @@ import type {
   SuiteSettings,
 } from '@/lib/gst-suite-types';
 import type { BusinessProfile, Client, InventoryItem, Invoice } from '@/lib/types';
-import { DOC_KIND_META, formatINR, getCurrentFYShort, validateGSTIN } from '@/lib/gst-tools';
+import { DOC_KIND_META, formatINR, getCurrentFYShort, lookupGstinPortal, validateGSTIN } from '@/lib/gst-tools';
 import { DocumentPrintDialog } from './DocumentTemplateRenderer';
 import { EInvoiceModal, EWayBillModal } from './ComplianceModals';
 import { toast } from '@/hooks/use-toast';
@@ -139,6 +139,7 @@ export function DocumentWorkspace({
   const [qpGstin, setQpGstin] = useState('');
   const [qpPhone, setQpPhone] = useState('');
   const [qpAddress, setQpAddress] = useState('');
+  const [qpSearching, setQpSearching] = useState(false);
 
   // AI Purchase Import Modal
   const [aiImportOpen, setAiImportOpen] = useState(false);
@@ -1210,19 +1211,38 @@ export function DocumentWorkspace({
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1">
-              <Label className="text-xs">GSTIN (Optional — Auto-detects State)</Label>
+              <Label className="text-xs flex items-center justify-between">
+                <span>GSTIN (Optional — Auto-Searches GST Portal)</span>
+                {qpSearching && <span className="text-[#00A878] font-medium">Searching...</span>}
+              </Label>
               <Input
                 value={qpGstin}
                 maxLength={15}
-                onChange={(e) => {
-                  const val = e.target.value.toUpperCase();
+                onChange={async (e) => {
+                  const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
                   setQpGstin(val);
                   if (val.length === 15) {
                     const check = validateGSTIN(val);
-                    if (check.valid && !qpAddress) setQpAddress(check.stateName);
+                    if (check.valid) {
+                      if (!qpAddress) setQpAddress(check.stateName);
+                      setQpSearching(true);
+                      const goCfg = suiteSettings.goGstConfig;
+                      const portal = await lookupGstinPortal(val, {
+                        provider: goCfg?.gstLookupProvider,
+                        apiKey: goCfg?.gstLookupApiKey,
+                        apiSecret: goCfg?.gstLookupApiSecret,
+                        customUrl: goCfg?.gstLookupCustomUrl,
+                      });
+                      setQpSearching(false);
+                      if ('found' in portal && portal.found) {
+                        if (portal.legalName) setQpName(portal.legalName);
+                        if (portal.fullAddress) setQpAddress(portal.fullAddress);
+                        toast({ title: 'GST Portal Found', description: `${portal.legalName} (${portal.stateName})` });
+                      }
+                    }
                   }
                 }}
-                placeholder="27ABCDE1234F1Z5"
+                placeholder="27AAACT2727Q1ZW"
                 className="font-mono uppercase"
               />
             </div>

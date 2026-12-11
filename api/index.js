@@ -55719,11 +55719,411 @@ async function DELETE2(request) {
   }
 }
 
-// backend/routes/keys/route.ts
+// backend/routes/gst/lookup/route.ts
 var route_exports7 = {};
 __export(route_exports7, {
   GET: () => GET4,
-  POST: () => POST7,
+  POST: () => POST7
+});
+
+// src/lib/gst-tools.ts
+var INDIAN_STATE_CODES = {
+  "01": "Jammu & Kashmir",
+  "02": "Himachal Pradesh",
+  "03": "Punjab",
+  "04": "Chandigarh",
+  "05": "Uttarakhand",
+  "06": "Haryana",
+  "07": "Delhi",
+  "08": "Rajasthan",
+  "09": "Uttar Pradesh",
+  "10": "Bihar",
+  "11": "Sikkim",
+  "12": "Arunachal Pradesh",
+  "13": "Nagaland",
+  "14": "Manipur",
+  "15": "Mizoram",
+  "16": "Tripura",
+  "17": "Meghalaya",
+  "18": "Assam",
+  "19": "West Bengal",
+  "20": "Jharkhand",
+  "21": "Odisha",
+  "22": "Chhattisgarh",
+  "23": "Madhya Pradesh",
+  "24": "Gujarat",
+  "25": "Daman & Diu",
+  "26": "Dadra & Nagar Haveli",
+  "27": "Maharashtra",
+  "29": "Karnataka",
+  "30": "Goa",
+  "31": "Lakshadweep",
+  "32": "Kerala",
+  "33": "Tamil Nadu",
+  "34": "Puducherry",
+  "35": "Andaman & Nicobar Islands",
+  "36": "Telangana",
+  "37": "Andhra Pradesh",
+  "38": "Ladakh",
+  "97": "Other Territory"
+};
+var PAN_ENTITY_TYPES = {
+  P: "Proprietorship / Individual",
+  C: "Private / Public Limited Company",
+  H: "Hindu Undivided Family (HUF)",
+  F: "Partnership / LLP",
+  A: "Association of Persons (AOP)",
+  T: "Trust",
+  B: "Body of Individuals (BOI)",
+  L: "Local Authority",
+  J: "Artificial Juridical Person",
+  G: "Government"
+};
+var GSTIN_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function validateGSTIN(raw) {
+  const gstin = raw.trim().toUpperCase();
+  const basePattern = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+  const stateCode = gstin.slice(0, 2);
+  const stateName = INDIAN_STATE_CODES[stateCode] || "Unknown State";
+  const pan = gstin.slice(2, 12);
+  const entityCode = gstin.charAt(5);
+  const entityType = PAN_ENTITY_TYPES[entityCode] || "Business Entity";
+  const registrationCount = gstin.charAt(12) || "1";
+  if (gstin.length !== 15 || !basePattern.test(gstin)) {
+    return {
+      valid: false,
+      checksumValid: false,
+      gstin,
+      stateCode,
+      stateName,
+      pan,
+      entityCode,
+      entityType,
+      registrationCount,
+      error: "GSTIN must be 15 alphanumeric characters (e.g. 27ABCDE1234F1Z5)."
+    };
+  }
+  if (!INDIAN_STATE_CODES[stateCode]) {
+    return {
+      valid: false,
+      checksumValid: false,
+      gstin,
+      stateCode,
+      stateName,
+      pan,
+      entityCode,
+      entityType,
+      registrationCount,
+      error: `Invalid state code "${stateCode}" in GSTIN.`
+    };
+  }
+  let factor = 1;
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const codePoint = GSTIN_CHARS.indexOf(gstin[i]);
+    const digit = factor * codePoint;
+    const quotient = Math.floor(digit / 36);
+    const remainder = digit % 36;
+    sum += quotient + remainder;
+    factor = factor === 1 ? 2 : 1;
+  }
+  const checkCodePoint = (36 - sum % 36) % 36;
+  const expectedChar = GSTIN_CHARS[checkCodePoint];
+  const checksumValid = gstin[14] === expectedChar;
+  return {
+    valid: true,
+    checksumValid,
+    gstin,
+    stateCode,
+    stateName,
+    pan,
+    entityCode,
+    entityType,
+    registrationCount,
+    error: checksumValid ? void 0 : `Format valid, but check digit expected "${expectedChar}" (got "${gstin[14]}").`
+  };
+}
+
+// backend/routes/gst/lookup/route.ts
+var lookupSchema = external_exports.object({
+  gstin: external_exports.string().trim().min(15).max(15),
+  provider: external_exports.enum(["auto", "gstincheck", "appyflow", "sandbox", "custom_api"]).optional(),
+  apiKey: external_exports.string().trim().max(300).optional(),
+  apiSecret: external_exports.string().trim().max(300).optional(),
+  customUrl: external_exports.string().trim().max(500).optional()
+});
+function toCleanTitleCase(value) {
+  const str = String(value ?? "").replace(/\s+/g, " ").trim();
+  if (!str) return "";
+  const isMostlyUpper = str === str.toUpperCase() && /[A-Z]/.test(str);
+  if (!isMostlyUpper) return str;
+  const keepUpper = /* @__PURE__ */ new Set(["LLP", "PVT", "LTD", "HUF", "SEZ", "OPC", "GST", "II", "III", "IV", "CO", "HP"]);
+  return str.split(" ").map((word) => {
+    const bare = word.replace(/[^A-Z0-9]/g, "");
+    if (keepUpper.has(bare) && bare.length <= 4 && !["LTD", "PVT", "CO"].includes(bare)) {
+      return word;
+    }
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  }).join(" ");
+}
+function mapRegistrationType(rawDty) {
+  const s = String(rawDty ?? "").toLowerCase();
+  if (s.includes("composition")) return "Composition";
+  if (s.includes("sez")) return "Regular-SEZ";
+  if (s.includes("embassy") || s.includes("un body") || s.includes("uin")) return "Regular-Embassy/UN Body";
+  if (s.includes("deemed")) return "Regular - Deemed Exporter";
+  if (s.includes("unregistered")) return "Unregistered";
+  return "Regular";
+}
+function isSafeHttpsUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) || host === "::1" || host.startsWith("fc") || host.startsWith("fd")) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+function extractAddressParts(payload, fallbackStateName) {
+  const pradrAddr = payload?.pradr?.addr && typeof payload.pradr.addr === "object" ? payload.pradr.addr : null;
+  const principalAddr = payload?.principal_address && typeof payload.principal_address === "object" ? payload.principal_address : null;
+  const directAddrObj = payload?.address && typeof payload.address === "object" ? payload.address : null;
+  const addrObj = pradrAddr || directAddrObj || principalAddr || {};
+  const bno = toCleanTitleCase(addrObj.bno || "");
+  const bnm = toCleanTitleCase(addrObj.bnm || "");
+  const flno = toCleanTitleCase(addrObj.flno || "");
+  const st = toCleanTitleCase(addrObj.st || "");
+  const loc = toCleanTitleCase(addrObj.loc || addrObj.location || "");
+  const dst = toCleanTitleCase(addrObj.dst || addrObj.district || "");
+  const rawCity = toCleanTitleCase(addrObj.city || payload.city || dst || loc || "");
+  const rawPin = String(addrObj.pncd || payload.pincode || "").replace(/\D/g, "").slice(0, 6);
+  const rawState = toCleanTitleCase(addrObj.stcd || addrObj.state || payload.stateName || payload.state || fallbackStateName);
+  const line1Parts = [bno, flno, bnm, st].filter(Boolean);
+  let address1 = toCleanTitleCase(payload.address1 || "") || line1Parts.slice(0, 3).join(" ").trim();
+  let address2 = toCleanTitleCase(payload.address2 || "") || (line1Parts.length > 3 ? line1Parts.slice(3).join(" ") : st && !address1.includes(st) ? st : "");
+  const landmark = toCleanTitleCase(payload.landmark || "") || loc || "";
+  if (!address1 && typeof payload?.address === "string") {
+    const parts = payload.address.split(",").map((s) => toCleanTitleCase(s)).filter(Boolean);
+    address1 = parts[0] || "";
+    address2 = address2 || parts[1] || "";
+  }
+  if (!address1 && typeof payload?.pradr?.adr === "string") {
+    const parts = payload.pradr.adr.split(",").map((s) => toCleanTitleCase(s)).filter(Boolean);
+    address1 = parts.slice(0, 2).join(", ");
+    address2 = address2 || parts.slice(2, 4).join(", ");
+  }
+  if (!address2 && landmark) {
+    address2 = landmark;
+  }
+  return {
+    address1: address1.trim(),
+    address2: address2.trim(),
+    landmark: (landmark && landmark !== rawCity ? landmark : dst && dst !== rawCity ? dst : loc).trim(),
+    city: rawCity.trim(),
+    pincode: rawPin,
+    stateName: rawState || fallbackStateName
+  };
+}
+function normalizeTaxpayerPayload(raw, check2, source) {
+  const node2 = raw?.taxpayerInfo || raw?.gstapicall_data || raw?.data?.data || raw?.data || raw;
+  if (!node2 || typeof node2 !== "object") return null;
+  const legalName = toCleanTitleCase(
+    node2.lgnm || node2.legal_name || node2.legalName || node2.cmpname || node2.name || ""
+  );
+  const tradeName = toCleanTitleCase(node2.tradeNam || node2.trade_name || node2.tradeName || "");
+  if (!legalName && !tradeName) return null;
+  const resolvedState = INDIAN_STATE_CODES[check2.stateCode] || check2.stateName;
+  const addr = extractAddressParts(node2, resolvedState);
+  const displayCompany = legalName || tradeName;
+  const contactPerson = tradeName || legalName;
+  const fullAddress = [
+    addr.address1,
+    addr.address2,
+    addr.landmark,
+    addr.city,
+    addr.stateName || resolvedState,
+    addr.pincode
+  ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx).join(", ");
+  return {
+    found: true,
+    source,
+    gstin: check2.gstin,
+    legalName: displayCompany,
+    tradeName: tradeName || void 0,
+    contactPerson,
+    pan: check2.pan,
+    stateCode: check2.stateCode,
+    stateName: addr.stateName || resolvedState,
+    registrationType: mapRegistrationType(node2.dty || node2.taxpayer_type || node2.registrationType),
+    status: toCleanTitleCase(node2.sts || node2.status_text || (node2.status === 1 ? "Active" : node2.status) || "Active"),
+    registrationDate: String(node2.rgdt || node2.regStartDate || node2.date_of_registration || ""),
+    constitutionOfBusiness: toCleanTitleCase(node2.ctb || node2.constitution_of_business || check2.entityType),
+    natureOfBusiness: Array.isArray(node2.nba) ? node2.nba.map((x) => toCleanTitleCase(x)).filter(Boolean) : void 0,
+    address1: addr.address1,
+    address2: addr.address2,
+    landmark: addr.landmark,
+    city: addr.city,
+    pincode: addr.pincode,
+    country: "India",
+    fullAddress
+  };
+}
+async function fetchWithTimeout(url2, init = {}, timeoutMs = 8e3) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url2, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function tryAppyFlow(gstin, keySecret, check2) {
+  const url2 = `https://appyflow.in/api/verifyGST?gstNo=${encodeURIComponent(gstin)}&key_secret=${encodeURIComponent(keySecret)}`;
+  const res = await fetchWithTimeout(url2, { headers: { Accept: "application/json" } });
+  if (!res.ok) return null;
+  const json2 = await res.json();
+  if (json2?.error) return null;
+  return normalizeTaxpayerPayload(json2, check2, "appyflow");
+}
+async function tryGstinCheck(gstin, apiKey, check2) {
+  const url2 = `https://sheet.gstincheck.co.in/check/${encodeURIComponent(apiKey)}/${encodeURIComponent(gstin)}`;
+  const res = await fetchWithTimeout(url2, { headers: { Accept: "application/json" } });
+  if (!res.ok) return null;
+  const json2 = await res.json();
+  if (json2?.flag === false || json2?.success === false) return null;
+  return normalizeTaxpayerPayload(json2, check2, "gstincheck");
+}
+async function trySandbox(gstin, apiKey, apiSecret, check2) {
+  const authRes = await fetchWithTimeout("https://api.sandbox.co.in/authenticate", {
+    method: "POST",
+    headers: {
+      "x-api-key": apiKey,
+      "x-api-secret": apiSecret,
+      "x-api-version": "1.0",
+      "Content-Type": "application/json"
+    }
+  });
+  if (!authRes.ok) return null;
+  const authJson = await authRes.json();
+  const accessToken = authJson?.access_token || authJson?.data?.access_token;
+  if (!accessToken) return null;
+  const verifyRes = await fetchWithTimeout("https://api.sandbox.co.in/gst/compliance/public/gstin/verify", {
+    method: "POST",
+    headers: {
+      Authorization: accessToken,
+      "x-api-key": apiKey,
+      "x-api-version": "1.0",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ gstin })
+  });
+  if (!verifyRes.ok) return null;
+  const verifyJson = await verifyRes.json();
+  return normalizeTaxpayerPayload(verifyJson, check2, "sandbox");
+}
+async function tryCustomApi(gstin, customUrl, apiKey, check2) {
+  if (!isSafeHttpsUrl(customUrl)) return null;
+  const targetUrl = customUrl.includes("{gstin}") ? customUrl.replace(/\{gstin\}/g, encodeURIComponent(gstin)) : `${customUrl}${customUrl.includes("?") ? "&" : "?"}gstin=${encodeURIComponent(gstin)}`;
+  const headers = { Accept: "application/json" };
+  if (apiKey) {
+    headers["x-api-key"] = apiKey;
+    headers["Authorization"] = `Bearer ${apiKey}`;
+  }
+  const res = await fetchWithTimeout(targetUrl, { headers });
+  if (!res.ok) return null;
+  const json2 = await res.json();
+  return normalizeTaxpayerPayload(json2, check2, "custom_api");
+}
+async function performLookup(params) {
+  const check2 = validateGSTIN(params.gstin);
+  if (!check2.valid) {
+    return NextResponse.json(
+      { found: false, valid: false, error: check2.error || "Invalid 15-character GSTIN format." },
+      { status: 400 }
+    );
+  }
+  const provider = params.provider || "auto";
+  const appyKey = provider === "appyflow" && params.apiKey || (provider === "auto" && params.apiKey && process.env.APPYFLOW_KEY_SECRET ? params.apiKey : "") || process.env.APPYFLOW_KEY_SECRET || "";
+  const gstinCheckKey = provider === "gstincheck" && params.apiKey || process.env.GSTINCHECK_API_KEY || "";
+  const sandboxKey = provider === "sandbox" && params.apiKey || process.env.SANDBOX_API_KEY || "";
+  const sandboxSecret = provider === "sandbox" && params.apiSecret || process.env.SANDBOX_API_SECRET || "";
+  const customUrl = provider === "custom_api" && params.customUrl || process.env.GST_LOOKUP_API_URL || "";
+  const customKey = provider === "custom_api" && params.apiKey || process.env.GST_LOOKUP_API_KEY || "";
+  const attempts = [];
+  if (provider === "gstincheck" && gstinCheckKey) attempts.push(() => tryGstinCheck(check2.gstin, gstinCheckKey, check2));
+  else if (provider === "appyflow" && appyKey) attempts.push(() => tryAppyFlow(check2.gstin, appyKey, check2));
+  else if (provider === "sandbox" && sandboxKey && sandboxSecret) attempts.push(() => trySandbox(check2.gstin, sandboxKey, sandboxSecret, check2));
+  else if (provider === "custom_api" && customUrl) attempts.push(() => tryCustomApi(check2.gstin, customUrl, customKey, check2));
+  else {
+    if (gstinCheckKey) attempts.push(() => tryGstinCheck(check2.gstin, gstinCheckKey, check2));
+    if (appyKey) attempts.push(() => tryAppyFlow(check2.gstin, appyKey, check2));
+    if (sandboxKey && sandboxSecret) attempts.push(() => trySandbox(check2.gstin, sandboxKey, sandboxSecret, check2));
+    if (customUrl) attempts.push(() => tryCustomApi(check2.gstin, customUrl, customKey, check2));
+  }
+  for (const attempt of attempts) {
+    try {
+      const result = await attempt();
+      if (result?.found) {
+        return NextResponse.json(result);
+      }
+    } catch {
+    }
+  }
+  const hasConfiguredProvider = attempts.length > 0;
+  return NextResponse.json({
+    found: false,
+    needsApiKey: !hasConfiguredProvider,
+    source: "local_checksum",
+    gstin: check2.gstin,
+    pan: check2.pan,
+    stateCode: check2.stateCode,
+    stateName: check2.stateName,
+    country: "India",
+    registrationType: "Regular",
+    constitutionOfBusiness: check2.entityType,
+    message: hasConfiguredProvider ? "GSTIN not found or provider returned empty details. State and PAN were auto-filled locally." : "Connect a GST Verification API Key (GSTINCheck / AppyFlow / Sandbox / Custom GSP) for instant legal name & address lookup. State & PAN auto-filled locally."
+  });
+}
+async function POST7(request) {
+  try {
+    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    const rateLimit = await checkRateLimit(ip, "gst_lookup", 40, 60);
+    if (!rateLimit.allowed) {
+      return NextResponse.json({ error: "Rate limit exceeded. Please wait a moment and retry." }, { status: 429 });
+    }
+    const rawBody = await request.json();
+    const parsed = lookupSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues.map((i) => i.message).join(", ") },
+        { status: 400 }
+      );
+    }
+    return await performLookup(parsed.data);
+  } catch (error63) {
+    console.error("Error in /api/gst/lookup:", error63);
+    return NextResponse.json({ error: error63?.message || "Failed to look up GSTIN." }, { status: 500 });
+  }
+}
+async function GET4(request) {
+  const { searchParams } = new URL(request.url);
+  const gstin = (searchParams.get("gstin") || "").trim();
+  const parsed = lookupSchema.safeParse({ gstin });
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Valid 15-character gstin query parameter required." }, { status: 400 });
+  }
+  return await performLookup(parsed.data);
+}
+
+// backend/routes/keys/route.ts
+var route_exports8 = {};
+__export(route_exports8, {
+  GET: () => GET5,
+  POST: () => POST8,
   PUT: () => PUT3
 });
 var getKeysQuerySchema = external_exports.string().trim().min(1, "Missing userId parameter.");
@@ -55749,7 +56149,7 @@ function isOwnerOf(decodedToken, userId) {
   if (tokenPhone && tokenPhone === userPhone) return true;
   return false;
 }
-async function GET4(request) {
+async function GET5(request) {
   try {
     const { searchParams } = new URL(request.url);
     const rawUserId = searchParams.get("userId");
@@ -55787,7 +56187,7 @@ async function GET4(request) {
     return NextResponse.json({ error: "Internal server error." }, { status: 500 });
   }
 }
-async function POST7(request) {
+async function POST8(request) {
   try {
     const rawBody = await request.json();
     const parsedBody = postKeySchema.safeParse(rawBody);
@@ -55895,9 +56295,9 @@ async function PUT3(request) {
 }
 
 // backend/routes/ledger/sync/route.ts
-var route_exports8 = {};
-__export(route_exports8, {
-  POST: () => POST8
+var route_exports9 = {};
+__export(route_exports9, {
+  POST: () => POST9
 });
 
 // backend/utils/read-ledger-rows.ts
@@ -56034,7 +56434,7 @@ async function syncArray(supabase2, table, dataArray, ownerId, branchId, explici
   const { error: upsertError } = await supabase2.from(table).upsert(rows, { onConflict: "id" });
   if (upsertError) throw upsertError;
 }
-async function POST8(request) {
+async function POST9(request) {
   try {
     const rawBody = await request.json();
     const parsed = syncSchema.safeParse(rawBody);
@@ -56175,9 +56575,9 @@ async function POST8(request) {
 }
 
 // backend/routes/ledger/backup/route.ts
-var route_exports9 = {};
-__export(route_exports9, {
-  POST: () => POST9
+var route_exports10 = {};
+__export(route_exports10, {
+  POST: () => POST10
 });
 
 // backend/utils/backup-payload.ts
@@ -56234,7 +56634,7 @@ function isOwnerOf2(decoded, userId, baseUserId) {
   if (tokenPhone && tokenPhone === userPhone) return true;
   return false;
 }
-async function POST9(request) {
+async function POST10(request) {
   try {
     const parsed = backupSchema.safeParse(await request.json());
     if (!parsed.success) {
@@ -56323,11 +56723,11 @@ function stableJson(value) {
 }
 
 // backend/routes/razorpay/order/route.ts
-var route_exports10 = {};
-__export(route_exports10, {
-  POST: () => POST10
+var route_exports11 = {};
+__export(route_exports11, {
+  POST: () => POST11
 });
-async function POST10(request) {
+async function POST11(request) {
   try {
     const body = await request.json();
     const amount = body.amount || 199;
@@ -56381,9 +56781,9 @@ async function POST10(request) {
 }
 
 // backend/routes/razorpay/verify/route.ts
-var route_exports11 = {};
-__export(route_exports11, {
-  POST: () => POST11
+var route_exports12 = {};
+__export(route_exports12, {
+  POST: () => POST12
 });
 var import_crypto = __toESM(require("crypto"), 1);
 
@@ -56494,7 +56894,7 @@ var dispatchKeyToContact = async (contactVal, licenseKey, duration3, razorpay_or
 };
 
 // backend/routes/razorpay/verify/route.ts
-async function POST11(request) {
+async function POST12(request) {
   try {
     const body = await request.json();
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature, userId, duration: duration3, email: email3, purchaserContact } = body;
@@ -56553,12 +56953,12 @@ async function POST11(request) {
 }
 
 // backend/routes/razorpay/webhook/route.ts
-var route_exports12 = {};
-__export(route_exports12, {
-  POST: () => POST12
+var route_exports13 = {};
+__export(route_exports13, {
+  POST: () => POST13
 });
 var import_crypto2 = __toESM(require("crypto"), 1);
-async function POST12(request) {
+async function POST13(request) {
   try {
     const rawBody = await request.text();
     const signature = request.headers.get("x-razorpay-signature");
@@ -56601,9 +57001,9 @@ async function POST12(request) {
 }
 
 // backend/routes/whatsapp/send/route.ts
-var route_exports13 = {};
-__export(route_exports13, {
-  POST: () => POST13
+var route_exports14 = {};
+__export(route_exports14, {
+  POST: () => POST14
 });
 var whatsappSendSchema = external_exports.object({
   to: external_exports.string().trim().min(1, 'Recipient phone "to" is required.'),
@@ -56611,7 +57011,7 @@ var whatsappSendSchema = external_exports.object({
   documentUrl: external_exports.string().trim().optional(),
   wasenderApiKey: external_exports.string().trim().optional()
 });
-async function POST13(request) {
+async function POST14(request) {
   try {
     const token = extractToken(request);
     if (!token) {
@@ -56649,9 +57049,9 @@ async function POST13(request) {
 }
 
 // backend/routes/reports/render/route.ts
-var route_exports14 = {};
-__export(route_exports14, {
-  POST: () => POST14
+var route_exports15 = {};
+__export(route_exports15, {
+  POST: () => POST15
 });
 
 // backend/templates/utils.ts
@@ -57218,7 +57618,7 @@ var RenderRequestSchema = external_exports.object({
   format: external_exports.enum(["html", "pdf"]).default("html"),
   data: external_exports.any()
 });
-async function POST14(req) {
+async function POST15(req) {
   let browser = null;
   try {
     const body = await req.json();
@@ -57371,15 +57771,16 @@ var routes = [
   { path: "/api/erp/inventory", module: route_exports4 },
   { path: "/api/erp/master", module: route_exports5 },
   { path: "/api/erp/transactions", module: route_exports6 },
-  { path: "/api/keys", module: route_exports7 },
-  { path: "/api/ledger/sync", module: route_exports8 },
-  { path: "/api/ledger/backup", module: route_exports9 },
-  { path: "/api/razorpay/order", module: route_exports10 },
-  { path: "/api/razorpay/verify", module: route_exports11 },
-  { path: "/api/razorpay/webhook", module: route_exports12 },
-  { path: "/api/reports/render", module: route_exports14 },
+  { path: "/api/gst/lookup", module: route_exports7 },
+  { path: "/api/keys", module: route_exports8 },
+  { path: "/api/ledger/sync", module: route_exports9 },
+  { path: "/api/ledger/backup", module: route_exports10 },
+  { path: "/api/razorpay/order", module: route_exports11 },
+  { path: "/api/razorpay/verify", module: route_exports12 },
+  { path: "/api/razorpay/webhook", module: route_exports13 },
+  { path: "/api/reports/render", module: route_exports15 },
   // { path: '/api/suggest-narration', module: SuggestNarration },
-  { path: "/api/whatsapp/send", module: route_exports13 }
+  { path: "/api/whatsapp/send", module: route_exports14 }
 ];
 routes.forEach((route) => {
   app.all(route.path, (req, res) => {

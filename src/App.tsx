@@ -4664,6 +4664,9 @@ export default function RupeeLedger() {
                 }
                 documents={suiteState.documents}
                 suiteSettings={suiteState.suiteSettings}
+                onUpdateSuiteSettings={(next) =>
+                  updateSuite((prev) => ({ ...prev, suiteSettings: next }))
+                }
                 canAdd={hasStaffPermission(activeStaff, "customer", "add")}
                 canEdit={hasStaffPermission(activeStaff, "customer", "edit")}
                 canDelete={hasStaffPermission(activeStaff, "customer", "remove")}

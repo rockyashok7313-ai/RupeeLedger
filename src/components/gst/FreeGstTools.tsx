@@ -1,16 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Calculator, CheckCircle2, Copy, Search, ShieldCheck, AlertCircle, UserPlus } from 'lucide-react';
+import { Calculator, CheckCircle2, Copy, Search, ShieldCheck, AlertCircle, UserPlus, Loader2 } from 'lucide-react';
 import {
   COMMON_HSN_SAC_CODES,
   calculateGSTBreakdown,
   formatINR,
+  lookupGstinPortal,
   validateGSTIN,
+  type GstinPortalLookupResult,
 } from '@/lib/gst-tools';
 import { toast } from '@/hooks/use-toast';
 import type { Client } from '@/lib/types';
@@ -40,9 +42,29 @@ export function FreeGstTools({ onCreatePartyFromGstin }: Props) {
   );
 
   // GSTIN Lookup state
-  const [gstinInput, setGstinInput] = useState('27AABCU9603R1ZM');
+  const [gstinInput, setGstinInput] = useState('27AAACT2727Q1ZW');
   const gstinCheck = useMemo(() => (gstinInput.trim() ? validateGSTIN(gstinInput) : null), [gstinInput]);
   const [quickName, setQuickName] = useState('');
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [portalInfo, setPortalInfo] = useState<GstinPortalLookupResult | null>(null);
+
+  useEffect(() => {
+    const clean = gstinInput.trim().toUpperCase();
+    if (clean.length !== 15 || !validateGSTIN(clean).valid) {
+      setPortalInfo(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setPortalLoading(true);
+      const res = await lookupGstinPortal(clean);
+      setPortalLoading(false);
+      if ('source' in res) {
+        setPortalInfo(res);
+        if (res.found && res.legalName) setQuickName(res.legalName);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [gstinInput]);
 
   // HSN Finder state
   const [hsnQuery, setHsnQuery] = useState('');
@@ -270,17 +292,28 @@ export function FreeGstTools({ onCreatePartyFromGstin }: Props) {
                     className="font-mono uppercase tracking-wider text-base"
                   />
                 </div>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setGstinInput('27AABCU9603R1ZM')}
-                    className="w-full"
-                  >
-                    Try Sample GSTIN
-                  </Button>
-                </div>
-              </div>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setGstinInput('27AAACT2727Q1ZW')}
+                        className="w-full"
+                      >
+                        Try Sample GSTIN
+                      </Button>
+                    </div>
+                  </div>
+                  {portalLoading && (
+                    <div className="text-xs text-[#00A878] flex items-center gap-1.5">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Searching GST Portal details...
+                    </div>
+                  )}
+                  {portalInfo?.found && (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/30 p-3 text-xs space-y-1">
+                      <div className="font-semibold text-foreground">{portalInfo.legalName} ({portalInfo.status || 'Active'})</div>
+                      <div className="text-muted-foreground">{portalInfo.fullAddress}</div>
+                    </div>
+                  )}
 
               {gstinCheck && (
                 <div className="rounded-xl border p-5 space-y-4 bg-muted/30">

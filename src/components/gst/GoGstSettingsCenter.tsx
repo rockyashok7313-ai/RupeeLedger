@@ -22,7 +22,7 @@ import type {
 } from '@/lib/gst-suite-types';
 import type { BusinessProfile, Client, Expense, InventoryItem, Invoice, Subscription, UserProfile } from '@/lib/types';
 import { createDefaultGoGstConfig } from '@/lib/gst-suite-store';
-import { INDIAN_STATE_CODES, downloadTextFile, exportTallyXML, validateGSTIN } from '@/lib/gst-tools';
+import { INDIAN_STATE_CODES, downloadTextFile, exportTallyXML, lookupGstinPortal, validateGSTIN } from '@/lib/gst-tools';
 import { GoGstAppSettingsPanels, type AppSettingTabId } from './GoGstAppSettingsPanels';
 import { TeamAndAuditWorkspace } from './TeamAndAuditWorkspace';
 import { BusinessLettersAndDrive } from './BusinessLettersAndDrive';
@@ -294,20 +294,85 @@ export function GoGstSettingsCenter({
         )}
 
         {section === 'eway_einvoice' && (
-          <Card>
-            <CardHeader><CardTitle className="text-base">E-way Bill &amp; E-Invoice GSP Details</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div><Label className="text-xs">GSP User ID</Label><Input value={cfg.ewayGspUserId} onChange={(e) => setCfg({ ewayGspUserId: e.target.value })} placeholder="Enter eway GSP User ID" /></div>
-                <div><Label className="text-xs">GSP Password</Label><Input type="password" value={cfg.ewayGspPassword} onChange={(e) => setCfg({ ewayGspPassword: e.target.value })} placeholder="Enter eway password" /></div>
-              </div>
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input type="checkbox" checked={cfg.eInvoiceEnabled} onChange={(e) => setCfg({ eInvoiceEnabled: e.target.checked })} className="h-4 w-4 accent-[#00A878]" />
-                Enable 1-Click E-Invoice (IRN &amp; QR)
-              </label>
-              <Button onClick={() => toast({ title: 'Saved', description: 'E-Way Bill & E-Invoice GSP settings updated.' })} className="bg-[#00A878] hover:bg-[#059669] text-white"><Save className="h-4 w-4 mr-2" /> Update</Button>
-            </CardContent>
-          </Card>
+          <div className="space-y-4">
+            <Card>
+              <CardHeader><CardTitle className="text-base">E-way Bill &amp; E-Invoice GSP Details</CardTitle></CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div><Label className="text-xs">GSP User ID</Label><Input value={cfg.ewayGspUserId} onChange={(e) => setCfg({ ewayGspUserId: e.target.value })} placeholder="Enter eway GSP User ID" /></div>
+                  <div><Label className="text-xs">GSP Password</Label><Input type="password" value={cfg.ewayGspPassword} onChange={(e) => setCfg({ ewayGspPassword: e.target.value })} placeholder="Enter eway password" /></div>
+                </div>
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" checked={cfg.eInvoiceEnabled} onChange={(e) => setCfg({ eInvoiceEnabled: e.target.checked })} className="h-4 w-4 accent-[#00A878]" />
+                  Enable 1-Click E-Invoice (IRN &amp; QR)
+                </label>
+                <Button onClick={() => toast({ title: 'Saved', description: 'E-Way Bill & E-Invoice GSP settings updated.' })} className="bg-[#00A878] hover:bg-[#059669] text-white"><Save className="h-4 w-4 mr-2" /> Update</Button>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">GST Portal Auto-Search API (For 1-Click Party Auto-Fill)</CardTitle>
+                <CardDescription>
+                  Connect AppyFlow, GSTINCheck, Sandbox.co.in, or a custom JSON GSP endpoint to automatically fetch Legal Name, Trade Name &amp; Address when typing a 15-digit GSTIN.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs">GSTIN Search Provider</Label>
+                    <select
+                      className="flex h-9 w-full rounded-md border bg-background px-2 mt-1"
+                      value={cfg.gstLookupProvider || 'auto'}
+                      onChange={(e) => setCfg({ gstLookupProvider: e.target.value as any })}
+                    >
+                      <option value="auto">Auto (Server Env / Any Configured Key)</option>
+                      <option value="gstincheck">GSTINCheck (sheet.gstincheck.co.in)</option>
+                      <option value="appyflow">AppyFlow (appyflow.in)</option>
+                      <option value="sandbox">Sandbox.co.in GST Verification</option>
+                      <option value="custom_api">Custom HTTPS GSP / JSON Endpoint</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-xs">API Key / key_secret</Label>
+                    <Input
+                      type="password"
+                      value={cfg.gstLookupApiKey || ''}
+                      onChange={(e) => setCfg({ gstLookupApiKey: e.target.value })}
+                      placeholder="Paste provider API key"
+                      className="mt-1"
+                    />
+                  </div>
+                  {cfg.gstLookupProvider === 'sandbox' && (
+                    <div>
+                      <Label className="text-xs">Sandbox API Secret</Label>
+                      <Input
+                        type="password"
+                        value={cfg.gstLookupApiSecret || ''}
+                        onChange={(e) => setCfg({ gstLookupApiSecret: e.target.value })}
+                        placeholder="x-api-secret"
+                        className="mt-1"
+                      />
+                    </div>
+                  )}
+                  {cfg.gstLookupProvider === 'custom_api' && (
+                    <div className="sm:col-span-2">
+                      <Label className="text-xs">Custom Lookup Endpoint URL (use &#123;gstin&#125; placeholder)</Label>
+                      <Input
+                        value={cfg.gstLookupCustomUrl || ''}
+                        onChange={(e) => setCfg({ gstLookupCustomUrl: e.target.value })}
+                        placeholder="https://api.example.com/gstin/{gstin}"
+                        className="mt-1 font-mono"
+                      />
+                    </div>
+                  )}
+                </div>
+                <Button onClick={() => toast({ title: 'GST Portal API Key Saved', description: 'Live GSTIN lookup will use this provider in Add Customer / Vendor.' })} className="bg-[#00A878] hover:bg-[#059669] text-white">
+                  <Save className="h-4 w-4 mr-2" /> Save GST API Key
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
         )}
 
         {section === 'whatsapp_options' && (
@@ -343,11 +408,34 @@ export function GoGstSettingsCenter({
                   <Button
                     type="button"
                     variant="secondary"
-                    onClick={() => {
+                    onClick={async () => {
                       const check = validateGSTIN(businessProfile.gstin || '');
                       if (!check.valid) { toast({ title: 'Invalid GSTIN', description: check.error, variant: 'destructive' }); return; }
-                      setCfg({ panNumber: check.pan, stateName: `${check.stateCode}-${check.stateName}` });
-                      toast({ title: 'Auto-Filled', description: `State: ${check.stateName}, PAN: ${check.pan}` });
+                      const portal = await lookupGstinPortal(check.gstin, {
+                        provider: cfg.gstLookupProvider,
+                        apiKey: cfg.gstLookupApiKey,
+                        apiSecret: cfg.gstLookupApiSecret,
+                        customUrl: cfg.gstLookupCustomUrl,
+                      });
+                      if ('found' in portal && portal.found) {
+                        setBusinessProfile({
+                          ...businessProfile,
+                          gstin: portal.gstin,
+                          companyName: portal.legalName || businessProfile.companyName,
+                          address: portal.fullAddress || [portal.address1, portal.address2].filter(Boolean).join(', ') || businessProfile.address,
+                        });
+                        setCfg({
+                          panNumber: portal.pan,
+                          stateName: `${portal.stateCode}-${portal.stateName}`,
+                          city: portal.city || cfg.city,
+                          landmark: portal.landmark || cfg.landmark,
+                          pincode: portal.pincode || cfg.pincode,
+                        });
+                        toast({ title: 'GST Portal Auto-Filled', description: `${portal.legalName || check.stateName} (${portal.status || 'Active'})` });
+                      } else {
+                        setCfg({ panNumber: check.pan, stateName: `${check.stateCode}-${check.stateName}` });
+                        toast({ title: 'Auto-Filled State & PAN', description: `State: ${check.stateName}, PAN: ${check.pan}` });
+                      }
                     }}
                   >
                     <ShieldCheck className="h-4 w-4 mr-1" /> Auto Fill

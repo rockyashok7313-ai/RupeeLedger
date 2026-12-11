@@ -56,6 +56,112 @@ const PAN_ENTITY_TYPES: Record<string, string> = {
 
 const GSTIN_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
+export type PartyRegistrationType =
+  | 'Unregistered'
+  | 'Regular'
+  | 'Regular-Embassy/UN Body'
+  | 'Regular-SEZ'
+  | 'Regular - Deemed Exporter'
+  | 'Composition';
+
+export interface GstinPortalLookupResult {
+  found: boolean;
+  source: 'appyflow' | 'gstincheck' | 'sandbox' | 'custom_api' | 'local_checksum';
+  gstin: string;
+  legalName?: string;
+  tradeName?: string;
+  contactPerson?: string;
+  pan: string;
+  stateCode: string;
+  stateName: string;
+  registrationType?: PartyRegistrationType;
+  status?: string;
+  registrationDate?: string;
+  constitutionOfBusiness?: string;
+  natureOfBusiness?: string[];
+  address1?: string;
+  address2?: string;
+  landmark?: string;
+  city?: string;
+  pincode?: string;
+  country?: string;
+  fullAddress?: string;
+  needsApiKey?: boolean;
+  message?: string;
+}
+
+const gstLookupMemoryCache = new Map<string, GstinPortalLookupResult>();
+
+/**
+ * Looks up GSTIN details via /api/gst/lookup (server-side GST portal/GSP proxy)
+ * and always falls back cleanly to local checksum/state/PAN extraction.
+ */
+export async function lookupGstinPortal(
+  rawGstin: string,
+  options?: {
+    provider?: 'auto' | 'gstincheck' | 'appyflow' | 'sandbox' | 'custom_api';
+    apiKey?: string;
+    apiSecret?: string;
+    customUrl?: string;
+    skipCache?: boolean;
+  },
+): Promise<GstinPortalLookupResult | { error: string; found: false }> {
+  const check = validateGSTIN(rawGstin);
+  if (!check.valid) {
+    return { found: false, error: check.error || 'Invalid 15-character GSTIN.' };
+  }
+
+  const cacheKey = `${check.gstin}:${options?.provider || 'auto'}:${Boolean(options?.apiKey)}`;
+  if (!options?.skipCache && gstLookupMemoryCache.has(cacheKey)) {
+    return gstLookupMemoryCache.get(cacheKey)!;
+  }
+
+  const localFallback: GstinPortalLookupResult = {
+    found: false,
+    needsApiKey: true,
+    source: 'local_checksum',
+    gstin: check.gstin,
+    pan: check.pan,
+    stateCode: check.stateCode,
+    stateName: check.stateName,
+    country: 'India',
+    registrationType: 'Regular',
+    constitutionOfBusiness: check.entityType,
+    message: `Checksum valid (${check.stateName} · PAN ${check.pan}). Connect a GST Verification API Key for live Legal Name & Address auto-fill.`,
+  };
+
+  try {
+    const res = await fetch('/api/gst/lookup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        gstin: check.gstin,
+        provider: options?.provider || 'auto',
+        apiKey: options?.apiKey || undefined,
+        apiSecret: options?.apiSecret || undefined,
+        customUrl: options?.customUrl || undefined,
+      }),
+    });
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return localFallback;
+    }
+
+    const data = (await res.json()) as GstinPortalLookupResult & { error?: string };
+    if (!res.ok) {
+      return { ...localFallback, message: data.error || localFallback.message };
+    }
+
+    if (data.found) {
+      gstLookupMemoryCache.set(cacheKey, data);
+    }
+    return data;
+  } catch {
+    return localFallback;
+  }
+}
+
 export interface GstinInspection {
   valid: boolean;
   checksumValid: boolean;
